@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import logging
+import re
+
+from app.schemas.voice import ParsedVoiceIntent
+from app.services.llm import generate_json
+from app.services.symbols import devanagari_to_roman, load_aliases, search_symbols
+
+logger = logging.getLogger("naradmuni.voice_intent")
+
+INTENT_SYSTEM_PROMPT = (
+    "You convert a spoken request (Hindi, English or Hinglish) into JSON.\n"
+    "Intents: analyze_stock, market_gainers, market_losers, market_signals, open_watchlist, unknown.\n"
+    'Return: {"intent":"...","symbol_text":"company as spoken or null","timeframe":"1M|6M|1Y|5Y|null","language":"hi|en"}\n'
+    "Examples:\n"
+    '"Tata Motors lene layak hai kya, poori research batao" -> {"intent":"analyze_stock","symbol_text":"Tata Motors","timeframe":null,"language":"hi"}\n'
+    '"हेलो नारद मुझे बैंक ऑफ इंडिया के बारे में बताओ" -> {"intent":"analyze_stock","symbol_text":"Bank of India","timeframe":null,"language":"hi"}\n'
+    '"aaj sabse zyada kaun badh raha hai" -> {"intent":"market_gainers","symbol_text":null,"timeframe":null,"language":"hi"}\n'
+    "Return ONLY JSON."
+)
+
+HINDI_HINT_WORDS = {
+    "kya", "hai", "batao", "bata", "kaun", "badh", "gir", "aaj", "poori",
+    "puri", "lene", "layak", "ke", "ka", "ki", "aur", "share", "kaisa",
+    "dekho", "dikhao", "mera", "meri", "watchlist", "sabse", "zyada",
+    "chala", "raha", "kholo", "mein", "kaunsa", "saal", "mahine",
+    "yeh", "ye", "mujhe", "mujhko", "baare", "bare", "samjhao", "sunao", "padh",
+}
+
+FILLER_WORDS = {
+    "hello", "helo", "hi", "hey", "narad", "naarad", "narada", "narath", "narat",
+    "nared", "marad", "naradji", "naradmuni", "yes", "sir", "ji",
+    "check", "analyze", "analyse", "research", "share", "shares", "stock", "stocks",
+    "company", "compani", "lene", "layak", "hai", "hain", "ho", "kya", "aur",
+    "poori", "puri", "poora", "pura", "batao", "bata", "bataiye", "batana", "bataen",
+    "samjhao", "padh", "padho", "padhkar", "sunao", "please", "plz", "show",
+    "tell", "me", "the", "of", "for", "about", "ka", "ke", "ki", "ko", "se",
+    "history", "price", "signal", "kaisa", "kaisi", "kaise", "dekho", "dikhao",
+    "chart", "fundamental", "fundamentals", "karo", "par", "aaj", "abhi",
+    "mera", "meri", "mere", "mujhe", "mujhko", "humein", "hume", "humko",
+    "yeh", "ye", "woh", "wo", "is", "us", "iske", "uska", "baare", "bare", "mein", "me",
+    "kaunsa", "kaun", "sa", "give", "full", "detail", "details", "sab", "kuch",
+    "ek", "zara", "jara", "to", "do", "den", "a", "1m", "6m", "1y", "5y",
+    "saal", "mahine", "month", "months", "year", "years",
+    # Devanagari Hindi fillers so "हेलो नारद मुझे बैंक ऑफ इंडिया के बारे में बताओ" isolates cleanly
+    "हेलो", "हैलो", "हाय", "नारद", "नारदजी", "नारदमुनि", "जी", "सर", "हाँ", "हां",
+    "मुझे", "मुझको", "हमें", "हमको", "मेरा", "मेरी", "मेरे", "यह", "ये", "वह", "वो",
+    "इस", "उस", "इसके", "उसके", "कंपनी", "शेयर", "शेयरों", "स्टॉक", "स्टॉक्स",
+    "के", "का", "की", "को", "में", "मे", "से", "पर", "और", "एक",
+    "बारे", "बताओ", "बताइए", "बताना", "बता", "बताएं", "समझाओ", "सुनाओ", "दिखाओ",
+    "देखो", "खोलो", "पढ़ो", "पढ़के", "पढ़कर", "करो", "दो", "दें", "प्लीज", "ज़रा", "जरा",
+    "क्या", "कैसा", "कैसी", "कैसे", "है", "हैं", "हो", "लायक", "लेने", "अच्छा", "खराब",
+    "पूरी", "पूरा", "रिसर्च", "न्यूज़", "खबर", "प्राइस", "भाव", "दाम", "चार्ट", "हिस्ट्री",
+    "आज", "अभी", "साल", "महीने",
+}
+
+
+def _detect_language(text: str) -> str:
+    if any("\u0900" <= ch <= "\u097f" for ch in text):
+        return "hi"
+    words = set(re.findall(r"[a-zA-Z]+", text.lower()))
+    if len(words & HINDI_HINT_WORDS) >= 2:
+        return "hi"
+    return "en"
+
+
+def _alias_matches(alias_key: str, lower_text: str) -> bool:
+    if alias_key.isascii() and len(alias_key) <= 4 and alias_key.isalpha():
+        return bool(re.search(rf"\b{re.escape(alias_key)}\b", lower_text))
+    return alias_key in lower_text
+
+
+def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
+    """Fast local regex + alias + Devanagari/Hinglish fuzzy parser (runs first with zero LLM cost)."""
+    text = transcript.strip()
+    lower = text.lower()
+    lang = _detect_language(text)
+
+    if any(
+        k in lower
+        for k in (
+            "gainer", "badh raha", "badh rahe", "top gainers", "up today",
+            "sabse zyada badh", "upar ja raha", "tezi mein", "बढ़ रहा", "तेज़ी में",
+        )
+    ):
+        return ParsedVoiceIntent(intent="market_gainers", language=lang)  # type: ignore[arg-type]
+
+    if any(
+        k in lower
+        for k in (
+            "loser", "gir raha", "gir rahe", "top losers", "down today",
+            "sabse zyada gir", "niche ja raha", "गिर रहा", "मंदी में",
+        )
+    ):
+        return ParsedVoiceIntent(intent="market_losers", language=lang)  # type: ignore[arg-type]
+
+    if any(
+        k in lower
+        for k in (
+            "market signal", "bullish signal", "scanner", "live market",
+            "achhe share", "aaj ke signal", "signals", "मौका", "सिग्नल", "स्कैनर",
+        )
+    ):
+        return ParsedVoiceIntent(intent="market_signals", language=lang)  # type: ignore[arg-type]
+
+    if "watchlist" in lower or "वॉचलिस्ट" in text:
+        return ParsedVoiceIntent(intent="open_watchlist", language=lang)  # type: ignore[arg-type]
+
+    timeframe = None
+    if re.search(r"\b(5\s*year|5\s*saal|5y)\b", lower) or "5 साल" in text:
+        timeframe = "5Y"
+    elif re.search(r"\b(1\s*year|1\s*saal|1y)\b", lower) or "1 साल" in text:
+        timeframe = "1Y"
+    elif re.search(r"\b(6\s*month|6\s*mahine|6m)\b", lower) or "6 महीने" in text:
+        timeframe = "6M"
+    elif re.search(r"\b(1\s*month|1\s*mahine|1m)\b", lower) or "1 महीने" in text:
+        timeframe = "1M"
+
+    aliases = load_aliases()
+    roman_full = devanagari_to_roman(text).lower()
+    for alias_key in sorted(aliases.keys(), key=len, reverse=True):
+        if _alias_matches(alias_key, lower) or _alias_matches(alias_key, roman_full):
+            return ParsedVoiceIntent(
+                intent="analyze_stock",
+                symbol_text=alias_key,
+                timeframe=timeframe,  # type: ignore[arg-type]
+                language=lang,  # type: ignore[arg-type]
+            )
+
+    tokens = [w for w in re.split(r"[\s,?!.।]+", text) if w and w.lower() not in FILLER_WORDS]
+    candidate = " ".join(tokens).strip()
+    if candidate:
+        for query_variant in (candidate, devanagari_to_roman(candidate)):
+            q_clean = query_variant.strip()
+            if not q_clean:
+                continue
+            matches, _ = search_symbols(q_clean, limit=3)
+            if matches and matches[0][1] >= 75.0:
+                return ParsedVoiceIntent(
+                    intent="analyze_stock",
+                    symbol_text=q_clean,
+                    timeframe=timeframe,  # type: ignore[arg-type]
+                    language=lang,  # type: ignore[arg-type]
+                )
+
+    return ParsedVoiceIntent(intent="unknown", language=lang)  # type: ignore[arg-type]
+
+
+async def parse_voice_intent(transcript: str) -> ParsedVoiceIntent:
+    """Run rule-based parser first; call free LLM chain ONLY if rule parser returns unknown."""
+    text = transcript.strip()
+    if not text:
+        return ParsedVoiceIntent(intent="unknown", language="en")
+
+    rule_res = rule_parse_intent(text)
+    if rule_res.intent != "unknown":
+        return rule_res
+
+    llm_dict = await generate_json(
+        INTENT_SYSTEM_PROMPT,
+        text,
+        ParsedVoiceIntent,
+        task="voice_intent",
+        public_data_only=True,
+        rules_fallback=lambda: rule_res.model_dump(),
+    )
+    try:
+        return ParsedVoiceIntent.model_validate(llm_dict)
+    except Exception:
+        return rule_res

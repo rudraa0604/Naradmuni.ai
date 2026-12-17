@@ -1,0 +1,13 @@
+{
+  "name": "naradmuni-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Naradmuni.ai — 100% free AI stock research platform for Indian equities",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs",
+    "dev:backend": "cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000",
+    "dev:frontend": "cd frontend && npm run dev",
+    "test": "cd backend && .\\.venv\\Scripts\\python.exe -m pytest -v"
+  }
+}
