@@ -50,7 +50,7 @@ export function Navbar() {
     "/live": { en: "Live Market", hi: "लाइव मार्केट" },
     "/compare": { en: "Compare Shares", hi: "शेयर तुलना" },
     "/watchlist": { en: "Saved Watchlist", hi: "सेव्ड वॉचलिस्ट" },
-    "/granth": { en: "Narad Granth", hi: "नारद ग्रंथ" },
+    "/granth": { en: "Naradmuni Granth", hi: "नारदमुनि ग्रंथ" },
     "/login": { en: "Account & Voice", hi: "अकाउंट व वॉइस" },
     "/register": { en: "Create Account", hi: "नया अकाउंट" },
     "/privacy": { en: "Privacy Policy", hi: "गोपनीयता नीति" },

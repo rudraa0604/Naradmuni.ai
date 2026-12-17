@@ -201,8 +201,8 @@ export function LandingInteractiveSlides() {
             <div>
               <h2 className="text-base sm:text-xl font-extrabold text-slate-900 group-hover:text-emerald-700">
                 {isHi
-                  ? "नारद ग्रंथ स्टॉक मार्केट बुक"
-                  : "Narad Granth Stock Market Book"}
+                  ? "नारदमुनि ग्रंथ स्टॉक मार्केट बुक"
+                  : "Naradmuni Granth Stock Market Book"}
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
                 {isHi
@@ -212,7 +212,7 @@ export function LandingInteractiveSlides() {
             </div>
           </div>
           <span className="btn-primary shrink-0">
-            <span>{isHi ? "ग्रंथ खोलें" : "Open Narad Granth"}</span>
+            <span>{isHi ? "नारदमुनि ग्रंथ खोलें" : "Open Naradmuni Granth"}</span>
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </span>
         </Link>

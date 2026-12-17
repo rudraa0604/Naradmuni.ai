@@ -19,7 +19,7 @@ export function NaradGranthLogo({ size = "md" }: { size?: GranthLogoSize }) {
     >
       <Image
         src="/logo-granth.jpg"
-        alt="Narad Granth circular emblem"
+        alt="Naradmuni Granth circular emblem"
         width={cfg.px}
         height={cfg.px}
         priority={size === "lg" || size === "md"}

@@ -155,8 +155,8 @@ export default function NaradGranthPage() {
             <div>
               <h1 className="text-xl font-extrabold text-slate-900 sm:text-3xl">
                 {isHi
-                  ? "नारद ग्रंथ स्टॉक मार्केट बुक"
-                  : "Narad Granth Stock Market Book"}
+                  ? "नारदमुनि ग्रंथ स्टॉक मार्केट बुक"
+                  : "Naradmuni Granth Stock Market Book"}
               </h1>
               <p className="mt-1 max-w-2xl text-xs sm:text-sm text-slate-600">
                 {isHi
@@ -232,7 +232,7 @@ export default function NaradGranthPage() {
                   ? "खोजें: Hammer, RSI, Theta, P/E..."
                   : "Search topic: Hammer, RSI, Theta, PE..."
               }
-              aria-label="Search chapters in Narad Granth"
+              aria-label="Search chapters in Naradmuni Granth"
               className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 focus:border-emerald-700 focus:outline-none"
             />
           </div>
@@ -241,7 +241,7 @@ export default function NaradGranthPage() {
             {isHi ? "विषय सूची (8 अध्याय)" : "Table of Contents (8 Chapters)"}
           </p>
 
-          <nav aria-label="Narad Granth Chapters" className="mt-2 space-y-1.5">
+          <nav aria-label="Naradmuni Granth Chapters" className="mt-2 space-y-1.5">
             {filteredChapters.length === 0 ? (
               <p className="px-2 py-4 text-xs text-slate-600">
                 {isHi ? "कोई मेल खाता अध्याय नहीं मिला।" : "No matching chapter found."}
