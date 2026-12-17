@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from datetime import datetime, timedelta, timezone
 import logging
 import threading
+import time as time_mod
 from typing import Any
 
 from cachetools import TTLCache
@@ -88,11 +89,13 @@ YF_PERIOD_MAP: dict[PeriodEnum, str] = {
 }
 
 _cache_lock = threading.RLock()
-_quote_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=500, ttl=300)
-_history_cache: TTLCache[str, tuple[pd.DataFrame, str]] = TTLCache(maxsize=500, ttl=300)
-_info_cache: TTLCache[str, tuple[dict[str, Any], str]] = TTLCache(maxsize=500, ttl=1800)
-_nse_price_cache: TTLCache[str, float | None] = TTLCache(maxsize=500, ttl=300)
+_quote_cache: TTLCache[str, dict[str, Any]] = TTLCache(maxsize=200, ttl=300)
+_history_cache: TTLCache[str, tuple[pd.DataFrame, str]] = TTLCache(maxsize=120, ttl=300)
+_info_cache: TTLCache[str, tuple[dict[str, Any], str]] = TTLCache(maxsize=200, ttl=1800)
+_nse_price_cache: TTLCache[str, float | None] = TTLCache(maxsize=200, ttl=300)
 _inflight_locks: dict[str, threading.Lock] = {}
+_nse_fail_streak: int = 0
+_nse_blocked_until: float = 0.0
 
 
 def _get_key_lock(key: str) -> threading.Lock:
@@ -170,12 +173,16 @@ def _clean_ohlcv_df(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
 
 
 def _fetch_nse_price_sync(symbol: str) -> float | None:
-    """Cross-check latest NSE price via nsepython with strict 1.8s timeout."""
+    """Cross-check latest NSE price via nsepython with fast circuit breaker for cloud IPs."""
+    global _nse_fail_streak, _nse_blocked_until
     if not symbol.endswith(".NS") or symbol.startswith("NIFTY_"):
         return None
+    now_m = time_mod.monotonic()
     with _cache_lock:
         if symbol in _nse_price_cache:
             return _nse_price_cache[symbol]
+        if now_m < _nse_blocked_until:
+            return None
 
     base = symbol.removesuffix(".NS")
 
@@ -197,13 +204,19 @@ def _fetch_nse_price_sync(symbol: str) -> float | None:
     pool = ThreadPoolExecutor(max_workers=1)
     fut = pool.submit(_query)
     try:
-        val = fut.result(timeout=1.2)
+        val = fut.result(timeout=0.9)
     except (FuturesTimeout, Exception):
         val = None
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
     with _cache_lock:
+        if val is None:
+            _nse_fail_streak += 1
+            if _nse_fail_streak >= 2:
+                _nse_blocked_until = time_mod.monotonic() + 1800.0
+        else:
+            _nse_fail_streak = 0
         _nse_price_cache[symbol] = val
     return val
 

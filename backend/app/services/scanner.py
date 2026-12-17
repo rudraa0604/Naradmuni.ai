@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, time, timedelta, timezone
+import gc
 import json
 import logging
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 import pandas as pd
 import yfinance as yf
 
+from app.core.config import get_settings
 from app.schemas.market import MarketStatusResponse, ScannerItem, ScannerListResponse
 from app.services.symbols import load_symbols, symbol_map
 
@@ -248,14 +250,17 @@ def build_lists_from_items(items: list[ScannerItem]) -> dict[str, list[ScannerIt
     }
 
 
-def _scan_batch_sync(max_symbols: int = 200) -> tuple[dict[str, list[ScannerItem]], str, int]:
-    entries = load_symbols()[:max_symbols]
+def _scan_batch_sync(max_symbols: int | None = None) -> tuple[dict[str, list[ScannerItem]], str, int]:
+    limit = max_symbols or (100 if get_settings().is_production else 200)
+    entries = load_symbols()[:limit]
     tickers = [e.symbol for e in entries]
     items: list[ScannerItem] = []
 
-    chunk_size = 100
+    # Small sequential chunks keep peak Pandas/yfinance memory well under Render's 512 MB limit.
+    chunk_size = 20
     for i in range(0, len(tickers), chunk_size):
         chunk = tickers[i : i + chunk_size]
+        raw = None
         try:
             raw = yf.download(
                 tickers=chunk,
@@ -264,7 +269,7 @@ def _scan_batch_sync(max_symbols: int = 200) -> tuple[dict[str, list[ScannerItem
                 group_by="ticker",
                 auto_adjust=False,
                 progress=False,
-                threads=True,
+                threads=False,
             )
             if raw is None or raw.empty:
                 continue
@@ -281,6 +286,9 @@ def _scan_batch_sync(max_symbols: int = 200) -> tuple[dict[str, list[ScannerItem
                     items.append(item)
         except Exception as exc:
             logger.warning("Batch download failed on chunk %s: %s", i, exc)
+        finally:
+            del raw
+            gc.collect()
 
     now_str = datetime.now(IST).isoformat(timespec="seconds")
     lists = build_lists_from_items(items)
@@ -322,7 +330,7 @@ async def refresh_scanner(force: bool = False) -> bool:
     if not force and not status.is_open:
         return False
 
-    lists, ts, count = await asyncio.to_thread(_scan_batch_sync, 200)
+    lists, ts, count = await asyncio.to_thread(_scan_batch_sync)
     if count == 0:
         return False
 

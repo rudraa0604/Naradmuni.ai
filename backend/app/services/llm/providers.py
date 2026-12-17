@@ -20,7 +20,7 @@ async def _discover_free_gemini_model(api_key: str) -> str:
     if _cached_gemini_model:
         return _cached_gemini_model
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=5.0) as client:
         resp = await client.get(
             "https://generativelanguage.googleapis.com/v1beta/models",
             headers={"x-goog-api-key": api_key},
@@ -72,7 +72,7 @@ async def call_gemini(
         },
     }
 
-    async with httpx.AsyncClient(timeout=20.0) as client:
+    async with httpx.AsyncClient(timeout=12.0) as client:
         resp = await client.post(
             url,
             headers={

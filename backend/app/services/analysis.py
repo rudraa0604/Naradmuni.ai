@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, time, timedelta, timezone
 import json
+import logging
 import threading
 import time as time_mod
 from typing import Any
@@ -37,11 +38,12 @@ from app.services import (
 from app.services.llm import generate_json_with_meta
 from app.services.llm.guards import contains_banned_language, numbers_grounded_in_input
 
+logger = logging.getLogger("naradmuni.analysis")
 IST = timezone(timedelta(hours=5, minutes=30))
 
 _analysis_lock = threading.RLock()
 _analysis_cache: TTLCache[str, tuple[StockAnalysisResponse, float]] = TTLCache(
-    maxsize=200, ttl=21600
+    maxsize=80, ttl=21600
 )
 
 
@@ -104,6 +106,7 @@ async def get_full_analysis(
         if cached is not None and cached[1] > now_ts:
             return cached[0]
 
+    t_start = time_mod.perf_counter()
     (
         overview,
         history,
@@ -119,6 +122,7 @@ async def get_full_analysis(
         news.get_news(fetch_sym),
         backtest.evaluate_all_strategies(fetch_sym),
     )
+    t_data = time_mod.perf_counter() - t_start
 
     primary_bt = next(
         (bt for bt in all_backtests if bt.strategy == strategy),
@@ -133,6 +137,7 @@ async def get_full_analysis(
         backtests=all_backtests,
     )
 
+    t_llm_start = time_mod.perf_counter()
     verdict = await ai_verdict.generate_verdict(
         computed=computed,
         overview=overview,
@@ -142,6 +147,14 @@ async def get_full_analysis(
         backtest_primary=primary_bt,
         simple_mode=simple,
         language=norm_lang,
+    )
+    t_llm = time_mod.perf_counter() - t_llm_start
+    logger.info(
+        "analysis %s total=%.2fs (data=%.2fs, llm=%.2fs)",
+        fetch_sym,
+        t_data + t_llm,
+        t_data,
+        t_llm,
     )
 
     result = StockAnalysisResponse(

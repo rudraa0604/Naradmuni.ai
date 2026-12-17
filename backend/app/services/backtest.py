@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from functools import partial
 import math
 import threading
@@ -12,7 +13,6 @@ import pandas as pd
 from ta.momentum import RSIIndicator
 from ta.trend import MACD, SMAIndicator
 from ta.volatility import BollingerBands
-import vectorbt as vbt
 
 from app.schemas.backtest import (
     BacktestResponse,
@@ -34,7 +34,81 @@ STRATEGY_LABELS: dict[StrategyEnum, str] = {
 }
 
 _bt_lock = threading.RLock()
-_bt_cache: TTLCache[str, BacktestResponse] = TTLCache(maxsize=400, ttl=900)
+_bt_cache: TTLCache[str, BacktestResponse] = TTLCache(maxsize=100, ttl=900)
+
+
+@dataclass
+class _SimResult:
+    equity: np.ndarray
+    trades: list[TradeRecord]
+
+
+def _simulate_long_only(
+    close: pd.Series,
+    entries: pd.Series,
+    exits: pd.Series,
+    *,
+    fees: float = 0.001,
+    init_cash: float = 100_000.0,
+) -> _SimResult:
+    """Fast pure-NumPy long-only all-in/all-out simulator (avoids heavy numba/llvmlite RAM)."""
+    prices = close.to_numpy(dtype=np.float64)
+    buy_sig = entries.to_numpy(dtype=bool)
+    sell_sig = exits.to_numpy(dtype=bool)
+    dates = [_date_str(idx) for idx in close.index]
+
+    n = len(prices)
+    equity = np.empty(n, dtype=np.float64)
+    cash = init_cash
+    shares = 0.0
+    entry_cost = 0.0
+    entry_date = ""
+    entry_px = 0.0
+    trades: list[TradeRecord] = []
+
+    for i in range(n):
+        px = prices[i]
+        if shares == 0.0 and buy_sig[i] and px > 0.0:
+            entry_cost = cash
+            shares = cash / (px * (1.0 + fees))
+            cash = 0.0
+            entry_date = dates[i]
+            entry_px = round(float(px), 2)
+        elif shares > 0.0 and sell_sig[i] and px > 0.0:
+            proceeds = shares * px * (1.0 - fees)
+            ret_pct = ((proceeds - entry_cost) / entry_cost) * 100.0 if entry_cost > 0 else 0.0
+            trades.append(
+                TradeRecord(
+                    entry_date=entry_date,
+                    exit_date=dates[i],
+                    entry_price=entry_px,
+                    exit_price=round(float(px), 2),
+                    return_pct=round(float(ret_pct), 2),
+                    status="Closed",
+                )
+            )
+            cash = proceeds
+            shares = 0.0
+            entry_cost = 0.0
+
+        equity[i] = cash + shares * px
+
+    if shares > 0.0 and n > 0:
+        last_px = prices[-1]
+        mark_val = shares * last_px * (1.0 - fees)
+        open_ret = ((mark_val - entry_cost) / entry_cost) * 100.0 if entry_cost > 0 else 0.0
+        trades.append(
+            TradeRecord(
+                entry_date=entry_date,
+                exit_date=None,
+                entry_price=entry_px,
+                exit_price=None,
+                return_pct=round(float(open_ret), 2),
+                status="Open",
+            )
+        )
+
+    return _SimResult(equity=equity, trades=trades)
 
 
 def _clean(val: Any, digits: int = 2) -> float | None:
@@ -93,17 +167,12 @@ def _run_portfolio_slice(
     close: pd.Series,
     entries: pd.Series,
     exits: pd.Series,
-) -> tuple[PeriodStats, vbt.Portfolio]:
-    pf = vbt.Portfolio.from_signals(
-        close,
-        entries=entries,
-        exits=exits,
-        fees=0.001,
-        init_cash=100_000.0,
-        freq="1D",
-    )
+) -> tuple[PeriodStats, _SimResult]:
+    init_cash = 100_000.0
+    sim = _simulate_long_only(close, entries, exits, fees=0.001, init_cash=init_cash)
+    eq = sim.equity
 
-    total_ret = _clean(pf.total_return() * 100.0) or 0.0
+    total_ret = _clean(((eq[-1] / init_cash) - 1.0) * 100.0) or 0.0 if len(eq) > 0 else 0.0
     start_px = float(close.iloc[0])
     end_px = float(close.iloc[-1])
     bh_ret = round(((end_px - start_px) / start_px) * 100.0, 2) if start_px > 0 else 0.0
@@ -114,15 +183,28 @@ def _run_portfolio_slice(
     if years >= 0.25 and (1.0 + total_ret / 100.0) > 0:
         cagr = _clean(((1.0 + total_ret / 100.0) ** (1.0 / years) - 1.0) * 100.0)
 
-    num_trades = int(pf.trades.count())
-    win_rate = None
-    if num_trades > 0:
-        closed_count = int(pf.trades.closed.count())
-        if closed_count > 0:
-            win_rate = _clean(pf.trades.win_rate() * 100.0)
+    num_trades = len(sim.trades)
+    closed_trades = [t for t in sim.trades if t.status == "Closed"]
+    win_rate = (
+        _clean((sum(1 for t in closed_trades if t.return_pct > 0) / len(closed_trades)) * 100.0)
+        if closed_trades
+        else None
+    )
 
-    max_dd = abs(_clean(pf.max_drawdown() * 100.0) or 0.0)
-    sharpe = _clean(pf.sharpe_ratio()) if num_trades > 0 else None
+    if len(eq) > 0:
+        peaks = np.maximum.accumulate(eq)
+        dds = np.where(peaks > 0, ((eq - peaks) / peaks) * 100.0, 0.0)
+        max_dd = abs(_clean(float(np.min(dds))) or 0.0)
+    else:
+        max_dd = 0.0
+
+    sharpe = None
+    if num_trades > 0 and len(eq) > 2:
+        prev = eq[:-1]
+        daily_rets = np.where(prev > 0, (eq[1:] - prev) / prev, 0.0)
+        std = float(np.std(daily_rets, ddof=1))
+        if std > 1e-12:
+            sharpe = _clean(math.sqrt(252.0) * float(np.mean(daily_rets)) / std)
 
     stats = PeriodStats(
         label=label,
@@ -137,7 +219,7 @@ def _run_portfolio_slice(
         sharpe_ratio=sharpe,
         beats_buy_hold=total_ret > bh_ret,
     )
-    return stats, pf
+    return stats, sim
 
 
 def _compute_growth_history(close: pd.Series) -> GrowthHistory:
@@ -182,36 +264,6 @@ def _compute_growth_history(close: pd.Series) -> GrowthHistory:
     )
 
 
-def _extract_recent_trades(pf: vbt.Portfolio, limit: int = 10) -> list[TradeRecord]:
-    try:
-        df_trades = pf.trades.records_readable
-    except Exception:
-        return []
-    if df_trades is None or df_trades.empty:
-        return []
-    tail_rows = df_trades.tail(limit)
-    out: list[TradeRecord] = []
-    for _, row in tail_rows.iterrows():
-        entry_ts = row.get("Entry Timestamp")
-        exit_ts = row.get("Exit Timestamp")
-        entry_px = _clean(row.get("Avg Entry Price")) or 0.0
-        exit_px = _clean(row.get("Avg Exit Price"))
-        ret_pct = _clean((row.get("Return") or 0.0) * 100.0) or 0.0
-        status = str(row.get("Status") or "Closed")
-        out.append(
-            TradeRecord(
-                entry_date=_date_str(entry_ts),
-                exit_date=_date_str(exit_ts) if pd.notna(exit_ts) else None,
-                entry_price=entry_px,
-                exit_price=exit_px,
-                return_pct=ret_pct,
-                status=status,
-            )
-        )
-    out.reverse()
-    return out
-
-
 def _run_backtest_sync(
     symbol: str, df: pd.DataFrame, strategy: StrategyEnum, as_of: str
 ) -> BacktestResponse:
@@ -242,7 +294,7 @@ def _run_backtest_sync(
     entries, exits = _generate_signals(df.loc[close.index], strategy)
     split_idx = int(len(close) * 0.70)
 
-    full_stats, full_pf = _run_portfolio_slice("Full (5Y)", close, entries, exits)
+    full_stats, full_sim = _run_portfolio_slice("Full (5Y)", close, entries, exits)
     train_stats, _ = _run_portfolio_slice(
         "Train (70%)", close.iloc[:split_idx], entries.iloc[:split_idx], exits.iloc[:split_idx]
     )
@@ -250,7 +302,7 @@ def _run_backtest_sync(
         "Test (30%)", close.iloc[split_idx:], entries.iloc[split_idx:], exits.iloc[split_idx:]
     )
 
-    strat_val = full_pf.value()
+    strat_val = pd.Series(full_sim.equity, index=close.index)
     bh_norm = (close / float(close.iloc[0])) * 100.0
     strat_norm = (strat_val / float(strat_val.iloc[0])) * 100.0
 
@@ -269,7 +321,7 @@ def _run_backtest_sync(
         for i in curve_indices
     ]
 
-    recent_trades = _extract_recent_trades(full_pf, limit=10)
+    recent_trades = list(reversed(full_sim.trades[-10:]))
     growth_history = _compute_growth_history(close)
 
     return BacktestResponse(
@@ -328,16 +380,5 @@ async def evaluate_all_strategies(symbol: str) -> list[BacktestResponse]:
 
 
 def warmup_numba() -> None:
-    """Pre-compile vectorbt/numba kernels once at server startup."""
-    try:
-        idx = pd.date_range("2025-01-01", periods=30, freq="B")
-        s = pd.Series(np.linspace(100.0, 120.0, 30), index=idx)
-        vbt.Portfolio.from_signals(
-            s,
-            entries=pd.Series([i == 5 for i in range(30)], index=idx),
-            exits=pd.Series([i == 20 for i in range(30)], index=idx),
-            fees=0.001,
-            freq="1D",
-        )
-    except Exception:
-        pass
+    """Retained as no-op after switching to zero-JIT NumPy simulation."""
+    return None

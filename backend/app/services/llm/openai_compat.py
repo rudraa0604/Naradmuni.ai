@@ -64,7 +64,7 @@ class OpenAICompatProvider:
         if self.supports_json_mode:
             body["response_format"] = {"type": "json_object"}
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=12.0) as client:
             resp = await client.post(url, headers=headers, json=body)
 
         if resp.status_code == 429:
