@@ -12,8 +12,11 @@ def normalize_database_url(raw_url: str) -> str:
     if not url:
         return "sqlite:///./naradmuni.db"
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://") :]
-    if not url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        # SQLAlchemy 2.1+ defaults `postgresql://` to psycopg v3; force psycopg2-binary explicitly.
+        url = "postgresql+psycopg2://" + url[len("postgresql://") :]
+    if not url.startswith("postgresql"):
         return url
 
     parts = urlsplit(url)

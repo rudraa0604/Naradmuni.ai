@@ -12,16 +12,16 @@ def test_normalize_supabase_postgres_scheme_and_supa_param() -> None:
         "postgres?sslmode=require&supa=base-pooler.x"
     )
     normalized = normalize_database_url(raw)
-    assert normalized.startswith("postgresql://")
+    assert normalized.startswith("postgresql+psycopg2://")
     assert "supa=" not in normalized
     assert "sslmode=require" in normalized
     assert "postgres.demo:Pass123@" in normalized
 
 
 def test_normalize_supabase_adds_sslmode_when_missing() -> None:
-    raw = "postgres://postgres.demo:Pass123@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+    raw = "postgresql://postgres.demo:Pass123@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
     normalized = normalize_database_url(raw)
     assert normalized == (
-        "postgresql://postgres.demo:Pass123@aws-0-ap-south-1.pooler.supabase.com:5432/"
+        "postgresql+psycopg2://postgres.demo:Pass123@aws-0-ap-south-1.pooler.supabase.com:5432/"
         "postgres?sslmode=require"
     )

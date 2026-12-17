@@ -1,4 +1,4 @@
-﻿# Core production dependencies (Render Free + Supabase PostgreSQL + local)
+# Core production dependencies (Render Free + Supabase PostgreSQL + local)
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9
@@ -7,7 +7,7 @@ pydantic-settings>=2.4.0
 python-dotenv>=1.0.1
 
 # Database (SQLite locally + PostgreSQL / Supabase in production)
-SQLAlchemy>=2.0.30
+SQLAlchemy>=2.0.30,<2.1
 psycopg2-binary>=2.9.9
 
 # Security & Rate limiting
