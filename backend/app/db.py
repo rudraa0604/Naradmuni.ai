@@ -1,19 +1,44 @@
 from collections.abc import Generator
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
 
+
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize Vercel/Supabase Postgres URLs for SQLAlchemy + psycopg2 compatibility."""
+    url = raw_url.strip()
+    if not url:
+        return "sqlite:///./naradmuni.db"
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    if not url.startswith("postgresql://"):
+        return url
+
+    parts = urlsplit(url)
+    # Strip Supabase's custom `supa` query hint which psycopg2 rejects as an unknown URI param.
+    query_items = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "supa"]
+    host = (parts.hostname or "").lower()
+    if (host.endswith(".supabase.co") or host.endswith(".supabase.com")) and not any(
+        k == "sslmode" for k, _ in query_items
+    ):
+        query_items.append(("sslmode", "require"))
+
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query_items), parts.fragment))
+
+
 settings = get_settings()
+database_url = normalize_database_url(settings.database_url)
 
 connect_args = (
     {"check_same_thread": False}
-    if settings.database_url.startswith("sqlite")
+    if database_url.startswith("sqlite")
     else {}
 )
 
 engine = create_engine(
-    settings.database_url,
+    database_url,
     connect_args=connect_args,
     pool_pre_ping=True,
 )

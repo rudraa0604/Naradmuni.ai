@@ -27,15 +27,32 @@ settings = get_settings()
 _DUMMY_HASH = hash_password("DummyPassword12345")
 
 
+def _cookie_security_kwargs() -> dict[str, object]:
+    """Allow cross-origin Vercel->Render HTTPS session cookies in production."""
+    return {
+        "httponly": True,
+        "secure": settings.is_production,
+        "samesite": "none" if settings.is_production else "lax",
+        "path": "/",
+    }
+
+
 def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
-        httponly=True,
-        secure=settings.is_production,
-        samesite="lax",
         max_age=settings.jwt_expire_minutes * 60,
+        **_cookie_security_kwargs(),
+    )
+
+
+def _clear_session_cookie(response: Response) -> None:
+    kw = _cookie_security_kwargs()
+    response.delete_cookie(
+        key=COOKIE_NAME,
         path="/",
+        secure=bool(kw["secure"]),
+        samesite=str(kw["samesite"]),
     )
 
 
@@ -131,7 +148,7 @@ async def login(
 
 @router.post("/logout")
 async def logout(response: Response) -> dict[str, str]:
-    response.delete_cookie(key=COOKIE_NAME, path="/")
+    _clear_session_cookie(response)
     return {"status": "logged_out"}
 
 
@@ -169,5 +186,5 @@ async def delete_my_account(
 ) -> dict[str, str]:
     db.delete(current_user)
     db.commit()
-    response.delete_cookie(key=COOKIE_NAME, path="/")
+    _clear_session_cookie(response)
     return {"status": "deleted"}
