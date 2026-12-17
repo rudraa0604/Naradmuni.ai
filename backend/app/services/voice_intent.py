@@ -26,11 +26,26 @@ HINDI_HINT_WORDS = {
     "dekho", "dikhao", "mera", "meri", "watchlist", "sabse", "zyada",
     "chala", "raha", "kholo", "mein", "kaunsa", "saal", "mahine",
     "yeh", "ye", "mujhe", "mujhko", "baare", "bare", "samjhao", "sunao", "padh",
+    "arey", "yaar", "acha", "bhai", "nayi", "naya", "koi", "khabar",
+    "badhne", "badhega", "girega", "sakta", "kal", "gathbandhan",
+}
+
+QUESTION_KEYWORDS = {
+    "news", "khabar", "deal", "deals", "order", "orders", "offer", "offers",
+    "partner", "partnership", "tie-up", "tie", "trade", "agreement", "sign",
+    "signed", "contract", "global", "international", "nasdaq", "crude",
+    "badh", "badhne", "badhega", "girega", "kal", "tomorrow", "up", "rise",
+    "fall", "outlook", "target", "support", "resistance", "risk", "fundamental",
+    "pe", "roe", "debt", "kyon", "kyun", "why",
+    "न्यूज़", "खबर", "खबरें", "डील", "ऑर्डर", "ऑफर", "गठबंधन", "ट्रेड",
+    "साइन", "ग्लोबल", "इंटरनेशनल", "अंतरराष्ट्रीय", "विदेशी", "बढ़ने", "बढ़ेगा",
+    "गिरेगा", "कल", "क्यों", "रिस्क", "सपोर्ट",
 }
 
 FILLER_WORDS = {
     "hello", "helo", "hi", "hey", "narad", "naarad", "narada", "narath", "narat",
     "nared", "marad", "naradji", "naradmuni", "yes", "sir", "ji",
+    "arey", "are", "yaar", "acha", "achha", "accha", "bhai", "dost", "ok", "okay",
     "check", "analyze", "analyse", "research", "share", "shares", "stock", "stocks",
     "company", "compani", "lene", "layak", "hai", "hain", "ho", "kya", "aur",
     "poori", "puri", "poora", "pura", "batao", "bata", "bataiye", "batana", "bataen",
@@ -43,16 +58,25 @@ FILLER_WORDS = {
     "kaunsa", "kaun", "sa", "give", "full", "detail", "details", "sab", "kuch",
     "ek", "zara", "jara", "to", "do", "den", "a", "1m", "6m", "1y", "5y",
     "saal", "mahine", "month", "months", "year", "years",
-    # Devanagari Hindi fillers so "हेलो नारद मुझे बैंक ऑफ इंडिया के बारे में बताओ" isolates cleanly
+    "nayi", "naya", "koi", "khabar", "news", "offer", "order", "deal", "deals",
+    "partnership", "gathbandhan", "trade", "sign", "signed", "hui", "hua", "hona",
+    "hone", "wala", "wali", "badhne", "badhega", "girega", "sakta", "sakti", "kal",
+    "global", "international", "milega", "milne", "wale", "na", "any", "new",
+    "latest", "update", "going", "will", "rise", "up", "down",
+    # Devanagari Hindi fillers
     "हेलो", "हैलो", "हाय", "नारद", "नारदजी", "नारदमुनि", "जी", "सर", "हाँ", "हां",
-    "मुझे", "मुझको", "हमें", "हमको", "मेरा", "मेरी", "मेरे", "यह", "ये", "वह", "वो",
-    "इस", "उस", "इसके", "उसके", "कंपनी", "शेयर", "शेयरों", "स्टॉक", "स्टॉक्स",
-    "के", "का", "की", "को", "में", "मे", "से", "पर", "और", "एक",
-    "बारे", "बताओ", "बताइए", "बताना", "बता", "बताएं", "समझाओ", "सुनाओ", "दिखाओ",
-    "देखो", "खोलो", "पढ़ो", "पढ़के", "पढ़कर", "करो", "दो", "दें", "प्लीज", "ज़रा", "जरा",
-    "क्या", "कैसा", "कैसी", "कैसे", "है", "हैं", "हो", "लायक", "लेने", "अच्छा", "खराब",
-    "पूरी", "पूरा", "रिसर्च", "न्यूज़", "खबर", "प्राइस", "भाव", "दाम", "चार्ट", "हिस्ट्री",
-    "आज", "अभी", "साल", "महीने",
+    "अरे", "यार", "अच्छा", "भाई", "दोस्त", "ठीक", "मुझे", "मुझको", "हमें", "हमको",
+    "मेरा", "मेरी", "मेरे", "यह", "ये", "वह", "वो", "इस", "उस", "इसके", "उसके",
+    "कंपनी", "शेयर", "शेयरों", "स्टॉक", "स्टॉक्स", "के", "का", "की", "को", "में", "मे",
+    "से", "पर", "और", "एक", "बारे", "बताओ", "बताइए", "बताना", "बता", "बताएं",
+    "समझाओ", "सुनाओ", "दिखाओ", "देखो", "खोलो", "पढ़ो", "पढ़के", "पढ़कर", "करो", "दो", "दें",
+    "प्लीज", "ज़रा", "जरा", "क्या", "कैसा", "कैसी", "कैसे", "है", "हैं", "हो", "लायक", "लेने",
+    "अच्छा", "खराब", "पूरी", "पूरा", "रिसर्च", "न्यूज़", "न्यूज", "खबर", "खबरें", "प्राइस",
+    "भाव", "दाम", "चार्ट", "हिस्ट्री", "आज", "अभी", "साल", "महीने",
+    "नई", "नया", "कोई", "ऑर्डर", "ऑफर", "डील", "गठबंधन", "ट्रेड", "साइन",
+    "हुआ", "हुई", "होने", "मिलने", "वाला", "वाली", "वाले", "बढ़ने", "बढ़ेगा", "गिरेगा",
+    "सकता", "सकती", "कल", "आगे", "इंटरनेशनल", "ग्लोबल", "अंतरराष्ट्रीय", "विदेशी",
+    "किसी", "मतलब", "रिलेटेड", "कुछ", "ताजा", "ताज़ा", "भी", "तो", "ना",
 }
 
 
@@ -71,11 +95,18 @@ def _alias_matches(alias_key: str, lower_text: str) -> bool:
     return alias_key in lower_text
 
 
+def _has_question_intent(text: str) -> bool:
+    lower = text.lower()
+    words = set(re.findall(r"[a-zA-Z0-9_\u0900-\u097f-]+", lower))
+    return bool(words & QUESTION_KEYWORDS) or any(k in lower for k in ("tie-up", "बढ़ने वाला", "कोई न्यूज़", "कोई खबर", "नई खबर"))
+
+
 def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
     """Fast local regex + alias + Devanagari/Hinglish fuzzy parser (runs first with zero LLM cost)."""
     text = transcript.strip()
     lower = text.lower()
     lang = _detect_language(text)
+    is_q = _has_question_intent(text)
 
     if any(
         k in lower
@@ -126,6 +157,7 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
                 symbol_text=alias_key,
                 timeframe=timeframe,  # type: ignore[arg-type]
                 language=lang,  # type: ignore[arg-type]
+                is_question=is_q,
             )
 
     tokens = [w for w in re.split(r"[\s,?!.।]+", text) if w and w.lower() not in FILLER_WORDS]
@@ -142,7 +174,23 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
                     symbol_text=q_clean,
                     timeframe=timeframe,  # type: ignore[arg-type]
                     language=lang,  # type: ignore[arg-type]
+                    is_question=is_q,
                 )
+
+    if any(
+        k in lower
+        for k in (
+            "global market", "international market", "international news", "us market",
+            "nasdaq", "dow jones", "crude oil", "इंटरनेशनल", "अंतरराष्ट्रीय", "ग्लोबल मार्केट",
+        )
+    ):
+        return ParsedVoiceIntent(intent="global_market", language=lang, is_question=True)  # type: ignore[arg-type]
+
+    if is_q or any(
+        k in lower
+        for k in ("is par", "iske", "iska", "इस पर", "इसमें", "इसके", "इसका", "क्या ये", "kya ye")
+    ):
+        return ParsedVoiceIntent(intent="ask_followup", language=lang, is_question=True)  # type: ignore[arg-type]
 
     return ParsedVoiceIntent(intent="unknown", language=lang)  # type: ignore[arg-type]
 

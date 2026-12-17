@@ -14,7 +14,7 @@ from app.models.user import User
 from app.models.voiceprint import Voiceprint
 from app.schemas.stocks import PeriodEnum
 from app.schemas.voice import VoiceCandidate, VoiceCommandResponse, VoiceEnrollResponse
-from app.services import analysis, scanner, symbols, voice_intent, voice_speaker, voice_stt
+from app.services import analysis, global_macro, scanner, symbols, voice_intent, voice_speaker, voice_stt
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -76,6 +76,7 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
 
     reasons = " ".join(res.reasons_for[:2]) if res.reasons_for else ""
     risks = " ".join(res.risks[:2]) if res.risks else ""
+    top_news = res.news.items[0].title if getattr(res, "news", None) and res.news.items else ""
 
     if language == "hi":
         px_part = f"iska current price {price} rupaye hai" if price is not None else "price abhi available nahi hai"
@@ -91,10 +92,11 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
             f"ROE {f'{roe}%' if roe is not None else 'N/A'}, aur Debt-to-Equity {de if de is not None else 'N/A'} hai."
         )
         bt_part = f" 5 saal ke backtest test period mein strategy ne {bt_ret}% vs buy-and-hold {bh_ret}% diya."
+        news_part = f" Taaza khabar: {top_news}." if top_news else ""
         return (
             f"{name} ({sector}) — {px_part}{chg_part}. "
             f"Naradmuni research score 100 mein se {score} hai, yaani signal abhi {label} hai ({conf} confidence). "
-            f"{tech_part}{lvl_part}{fund_part}{bt_part} "
+            f"{tech_part}{lvl_part}{fund_part}{bt_part}{news_part} "
             f"Positive points: {reasons} "
             f"Mukhya risks: {risks} "
             f"Invalidation level: {res.invalidation} "
@@ -110,10 +112,11 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
         f"ROE of {f'{roe}%' if roe is not None else 'N/A'}, and Debt/Equity of {de if de is not None else 'N/A'}."
     )
     bt_part = f" In the backtest out-of-sample period, the primary strategy returned {bt_ret}% vs {bh_ret}% buy-and-hold."
+    news_part = f" Latest headline: {top_news}." if top_news else ""
     return (
         f"{name}, from the {sector} sector, is {px_part}{chg_part}. "
         f"Naradmuni score is {score} out of 100, giving a {label} signal with {conf} confidence. "
-        f"{tech_part}{lvl_part}{fund_part}{bt_part} "
+        f"{tech_part}{lvl_part}{fund_part}{bt_part}{news_part} "
         f"Reasons for: {reasons} "
         f"Key risks: {risks} "
         f"Invalidation: {res.invalidation} "
@@ -207,6 +210,8 @@ async def voice_command(
     request: Request,
     audio: UploadFile | None = File(default=None),
     transcript_hint: str = Form(default=""),
+    active_symbol: str = Form(default=""),
+    language_hint: str = Form(default=""),
     user: User | None = Depends(_optional_user),
 ) -> VoiceCommandResponse:
     audio_bytes = b""
@@ -268,6 +273,33 @@ async def voice_command(
         )
 
     parsed = await voice_intent.parse_voice_intent(transcript)
+    reply_lang: Any = (
+        "hi"
+        if parsed.language == "hi" or language_hint.lower().startswith("hi")
+        else "en"
+    )
+
+    if parsed.intent == "global_market":
+        macro = await global_macro.get_global_macro_snapshot()
+        g_hl = "; ".join((macro.get("global_headlines") or [])[:2])
+        in_hl = "; ".join((macro.get("india_headlines") or [])[:2])
+        summary = (
+            f"अंतरराष्ट्रीय और भारतीय बाज़ार के ताज़ा संकेत: {macro.get('summary')}। "
+            f"प्रमुख ग्लोबल खबरें: {g_hl or 'उपलब्ध नहीं'}। भारत की मुख्य खबरें: {in_hl or 'उपलब्ध नहीं'}।"
+            if reply_lang == "hi"
+            else f"Live global and India market cues: {macro.get('summary')}. "
+            f"Top global headlines: {g_hl or 'N/A'}. India market news: {in_hl or 'N/A'}."
+        )
+        return VoiceCommandResponse(
+            verified=True,
+            similarity=similarity,
+            transcript=transcript,
+            intent="global_market",
+            language=reply_lang,
+            spoken_summary=summary,
+            redirect_to="/live",
+            data=macro,
+        )
 
     if parsed.intent == "market_gainers":
         gainers = scanner.get_scanner_list("gainers").items[:3]
@@ -337,6 +369,35 @@ async def voice_command(
             redirect_to="/watchlist",
         )
 
+    if parsed.intent == "ask_followup":
+        clean_active = active_symbol.strip()
+        if clean_active:
+            matches, _ = symbols.search_symbols(clean_active, limit=1)
+            target_sym = matches[0][0].symbol if matches else clean_active.upper()
+            qa = await analysis.answer_stock_question(target_sym, transcript, lang=reply_lang)
+            return VoiceCommandResponse(
+                verified=True,
+                similarity=similarity,
+                transcript=transcript,
+                intent="ask_followup",
+                language=reply_lang,
+                symbol=target_sym,
+                spoken_summary=qa.answer,
+                data={"provider_used": qa.provider_used},
+            )
+        return VoiceCommandResponse(
+            verified=True,
+            similarity=similarity,
+            transcript=transcript,
+            intent="ask_followup",
+            language=reply_lang,
+            spoken_summary=(
+                "किस कंपनी के बारे में पूछ रहे हैं? जैसे बोलें: आईटीसी या टाटा मोटर्स में कोई नई खबर है?"
+                if reply_lang == "hi"
+                else "Which company are you asking about? For example say: check ITC or Tata Motors news."
+            ),
+        )
+
     if parsed.intent == "analyze_stock" and parsed.symbol_text:
         matches, clarify = symbols.search_symbols(parsed.symbol_text, limit=3)
         if not matches:
@@ -345,7 +406,7 @@ async def voice_command(
                 similarity=similarity,
                 transcript=transcript,
                 intent="unknown",
-                language=parsed.language,
+                language=reply_lang,
                 spoken_summary="Maaf kijiye, share ka naam samajh nahi aaya. Dobara bolenge?",
             )
         if clarify and len(matches) >= 2:
@@ -356,7 +417,7 @@ async def voice_command(
                 similarity=similarity,
                 transcript=transcript,
                 intent="analyze_stock",
-                language=parsed.language,
+                language=reply_lang,
                 clarify=True,
                 candidates=cands,
                 spoken_summary=f"Kya aapka matlab {opts} mein se koi hai?",
@@ -364,14 +425,20 @@ async def voice_command(
 
         target_sym = matches[0][0].symbol
         period = PeriodEnum(parsed.timeframe) if parsed.timeframe else PeriodEnum.Y1
-        res = await analysis.get_full_analysis(target_sym, period=period, lang=parsed.language)
-        summary = _format_stock_spoken_summary(res, parsed.language)
+        res = await analysis.get_full_analysis(target_sym, period=period, lang=reply_lang)
+        if parsed.is_question:
+            qa = await analysis.answer_stock_question(
+                target_sym, transcript, lang=reply_lang, analysis_resp=res
+            )
+            summary = qa.answer
+        else:
+            summary = _format_stock_spoken_summary(res, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="analyze_stock",
-            language=parsed.language,
+            language=reply_lang,
             symbol=target_sym,
             spoken_summary=summary,
             redirect_to=f"/search?symbol={target_sym}",

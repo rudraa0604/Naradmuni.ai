@@ -3,6 +3,8 @@ from pydantic import BaseModel, Field
 
 VoiceIntentType = Literal[
     "analyze_stock",
+    "ask_followup",
+    "global_market",
     "market_gainers",
     "market_losers",
     "market_signals",
@@ -16,6 +18,7 @@ class ParsedVoiceIntent(BaseModel):
     symbol_text: str | None = None
     timeframe: Literal["1M", "6M", "1Y", "5Y"] | None = None
     language: Literal["hi", "en"] = "en"
+    is_question: bool = False
 
 
 class VoiceCandidate(BaseModel):

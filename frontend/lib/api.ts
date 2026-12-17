@@ -251,7 +251,9 @@ export function verifyVoiceTest(
 
 export function sendVoiceCommand(
   audioBlob: Blob | null,
-  transcriptHint: string
+  transcriptHint: string,
+  activeSymbol = "",
+  languageHint = ""
 ): Promise<{
   verified: boolean;
   similarity: number | null;
@@ -269,6 +271,12 @@ export function sendVoiceCommand(
     fd.append("audio", audioBlob, "command.webm");
   }
   fd.append("transcript_hint", transcriptHint);
+  if (activeSymbol) {
+    fd.append("active_symbol", activeSymbol);
+  }
+  if (languageHint) {
+    fd.append("language_hint", languageHint);
+  }
   return apiFetch("/voice/command", { method: "POST", body: fd });
 }
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import logging
@@ -10,6 +12,7 @@ from cachetools import TTLCache
 import feedparser
 import httpx
 import pandas as pd
+import yfinance as yf
 
 from app.schemas.fundamentals_news import NewsItem, NewsResponse
 from app.services import market_data, sentiment
@@ -19,7 +22,7 @@ logger = logging.getLogger("naradmuni.news")
 IST = timezone(timedelta(hours=5, minutes=30))
 
 _news_lock = threading.RLock()
-_news_cache: TTLCache[str, NewsResponse] = TTLCache(maxsize=300, ttl=900)
+_news_cache: TTLCache[str, NewsResponse] = TTLCache(maxsize=150, ttl=900)
 
 
 def _compute_price_reactions(
@@ -57,16 +60,64 @@ def _compute_price_reactions(
     return _move_after(1), _move_after(5), _move_after(20)
 
 
-async def _fetch_rss_entries(query: str) -> list[dict]:
+async def _fetch_rss_entries(query: str, *, gl: str = "IN", hl: str = "en-IN") -> list[dict]:
     url = (
         f"https://news.google.com/rss/search?q={quote_plus(query)}"
-        "&hl=en-IN&gl=IN&ceid=IN:en"
+        f"&hl={hl}&gl={gl}&ceid={gl}:en"
     )
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-        resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-        resp.raise_for_status()
-        parsed = feedparser.parse(resp.text)
-        return list(parsed.entries or [])
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+            resp.raise_for_status()
+            parsed = feedparser.parse(resp.text)
+            return list(parsed.entries or [])
+    except Exception as exc:
+        logger.debug("RSS query failed (%s): %s", query, exc)
+        return []
+
+
+def _fetch_yf_news_sync(fetch_sym: str) -> list[dict]:
+    """Pull free Yahoo Finance ticker news as extra backup (bounded 1.8s timeout)."""
+    def _query() -> list[dict]:
+        try:
+            raw = yf.Ticker(fetch_sym).news or []
+            out: list[dict] = []
+            for item in raw[:6]:
+                content = item.get("content") if isinstance(item, dict) else None
+                title = (
+                    (content.get("title") if isinstance(content, dict) else None)
+                    or (item.get("title") if isinstance(item, dict) else None)
+                    or ""
+                )
+                if not title:
+                    continue
+                pub_date = (
+                    (content.get("pubDate") if isinstance(content, dict) else None)
+                    or ""
+                )
+                link = (
+                    ((content.get("canonicalUrl") or {}).get("url") if isinstance(content, dict) else None)
+                    or (item.get("link") if isinstance(item, dict) else None)
+                    or ""
+                )
+                provider = (
+                    ((content.get("provider") or {}).get("displayName") if isinstance(content, dict) else None)
+                    or (item.get("publisher") if isinstance(item, dict) else None)
+                    or "Yahoo Finance"
+                )
+                out.append({"title": title, "published": pub_date, "link": link, "source": {"title": provider}})
+            return out
+        except Exception:
+            return []
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    fut = pool.submit(_query)
+    try:
+        return fut.result(timeout=1.8)
+    except (FuturesTimeout, Exception):
+        return []
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 async def get_news(symbol: str, limit: int = 15) -> NewsResponse:
@@ -82,14 +133,19 @@ async def get_news(symbol: str, limit: int = 15) -> NewsResponse:
         if entry
         else fetch_sym.removesuffix(".NS").removesuffix(".BO")
     )
-    query = f"{company_name} share NSE"
+    query_india = f"{company_name} share NSE"
+    query_deals = f'"{company_name}" (deal OR order OR partnership OR contract OR tie-up OR export)'
     as_of = market_data.ist_now_iso()
 
-    raw_entries: list[dict] = []
-    try:
-        raw_entries = await _fetch_rss_entries(query)
-    except Exception as exc:
-        logger.warning("Google News RSS fetch failed for %s: %s", fetch_sym, exc)
+    india_entries, deal_entries = await asyncio.gather(
+        _fetch_rss_entries(query_india, gl="IN", hl="en-IN"),
+        _fetch_rss_entries(query_deals, gl="IN", hl="en-IN"),
+    )
+    yf_entries: list[dict] = []
+    if not india_entries and not deal_entries:
+        yf_entries = await asyncio.to_thread(_fetch_yf_news_sync, fetch_sym)
+    raw_entries: list[dict] = [*india_entries, *deal_entries, *yf_entries]
+    if not raw_entries:
         return NewsResponse(
             symbol=fetch_sym,
             items=[],

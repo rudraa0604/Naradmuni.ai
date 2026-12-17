@@ -5,9 +5,16 @@ from fastapi.responses import StreamingResponse
 
 from app.core.rate_limit import limiter
 from app.schemas.market import MarketStatusResponse, ScannerListResponse
-from app.services import scanner
+from app.services import global_macro, scanner
 
 router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get("/global")
+@limiter.limit("30/minute")
+async def global_macro_pulse(request: Request) -> dict:
+    """Return free global market cues (S&P 500, NASDAQ, Brent Crude, USD/INR) & RSS headlines."""
+    return await global_macro.get_global_macro_snapshot()
 
 
 @router.get("/status", response_model=MarketStatusResponse)

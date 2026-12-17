@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import {
   extractInlineCommandAfterWake,
+  isStopVoicePhrase,
   matchesWakePhrase,
   speakText,
   type VoiceCommandApiResult,
@@ -91,6 +92,9 @@ export function VoiceOrb() {
   const wakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestWakeTextRef = useRef<string>("");
   const wakeTriggeredRef = useRef<boolean>(false);
+  const conversationActiveRef = useRef<boolean>(false);
+  const activeSymbolRef = useRef<string>("");
+  const startFollowupListeningRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     stateRef.current = state;
@@ -127,6 +131,7 @@ export function VoiceOrb() {
   }, []);
 
   const stopListening = useCallback(() => {
+    conversationActiveRef.current = false;
     clearWakeTimer();
     wakeTriggeredRef.current = false;
     try {
@@ -253,11 +258,24 @@ export function VoiceOrb() {
     [speechLang]
   );
 
+  const getCurrentContextSymbol = useCallback(() => {
+    if (typeof window !== "undefined") {
+      const sym = new URLSearchParams(window.location.search).get("symbol");
+      if (sym && sym.trim()) {
+        activeSymbolRef.current = sym.trim().toUpperCase();
+      }
+    }
+    return activeSymbolRef.current;
+  }, []);
+
   const executeVoiceResult = useCallback(
     async (res: VoiceCommandApiResult) => {
       setCaption(res.transcript ? `Heard: "${res.transcript}"` : "Voice processed");
       setReply(res.spoken_summary);
       setCandidates(res.clarify ? res.candidates : []);
+      if (res.symbol) {
+        activeSymbolRef.current = res.symbol;
+      }
 
       if (res.redirect_to && res.verified) {
         router.push(res.redirect_to);
@@ -271,6 +289,7 @@ export function VoiceOrb() {
 
   const handleCommandFlow = useCallback(
     async (inlineHint = "", skipWakeGreeting = false) => {
+      conversationActiveRef.current = true;
       try {
         let blob: Blob | null = null;
         let hint = inlineHint.trim();
@@ -282,25 +301,153 @@ export function VoiceOrb() {
             await speakText("Yes sir", "en", "male");
           }
           setState("recording");
-          setCaption("Bolna shuru karein (e.g. Bank of India ke baare mein batao)...");
+          setCaption("Bolna shuru karein (e.g. KPI Tech ya ITC ki news batao)...");
           const recorded = await recordCommandClip();
           blob = recorded.blob;
           if (!hint) hint = recorded.hint;
         }
 
+        if (hint && isStopVoicePhrase(hint)) {
+          conversationActiveRef.current = false;
+          setReply("Okay, bye! Phir milte hain.");
+          setState("speaking");
+          await speakText("Okay, bye!", "en", "female");
+          stopListening();
+          return;
+        }
+
         setState("thinking");
         setCaption(hint ? `Analyzing: "${hint}"` : "Understanding speech...");
-        const res = await sendVoiceCommand(blob, hint);
+        const res = await sendVoiceCommand(
+          blob,
+          hint,
+          getCurrentContextSymbol(),
+          speechLang
+        );
         await executeVoiceResult(res);
       } catch {
         setReply("Microphone permission or voice command failed. Please check mic & try again.");
+        conversationActiveRef.current = false;
       } finally {
         wakeTriggeredRef.current = false;
-        setState("off");
+        if (conversationActiveRef.current && getSpeechRecognitionCtor() && !document.hidden) {
+          setTimeout(() => {
+            if (conversationActiveRef.current && !document.hidden) {
+              startFollowupListeningRef.current();
+            } else {
+              setState("off");
+            }
+          }, 260);
+        } else {
+          conversationActiveRef.current = false;
+          setState("off");
+        }
       }
     },
-    [enrolled, executeVoiceResult, recordCommandClip]
+    [enrolled, executeVoiceResult, getCurrentContextSymbol, recordCommandClip, speechLang, stopListening]
   );
+
+  const startFollowupListening = useCallback(() => {
+    const SpeechRec = getSpeechRecognitionCtor();
+    if (!SpeechRec || !conversationActiveRef.current) {
+      conversationActiveRef.current = false;
+      setState("off");
+      return;
+    }
+
+    clearWakeTimer();
+    wakeTriggeredRef.current = false;
+    latestWakeTextRef.current = "";
+
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = speechLang;
+
+    const finalizeFollowup = () => {
+      if (wakeTriggeredRef.current) return;
+      wakeTriggeredRef.current = true;
+      clearWakeTimer();
+      const spoken = latestWakeTextRef.current.trim();
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+      if (!spoken) {
+        wakeTriggeredRef.current = false;
+        return;
+      }
+      if (isStopVoicePhrase(spoken)) {
+        conversationActiveRef.current = false;
+        setReply("Okay, bye!");
+        setState("speaking");
+        void speakText("Okay, bye!", "en", "female").finally(() => stopListening());
+        return;
+      }
+      void handleCommandFlow(spoken, true);
+    };
+
+    rec.onresult = (event: SpeechRecognitionEventLike) => {
+      let fullTranscript = "";
+      let lastIsFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const piece = res?.[0]?.transcript || "";
+        if (piece) fullTranscript += `${piece} `;
+        if (i === event.results.length - 1) lastIsFinal = Boolean(res?.isFinal);
+      }
+      fullTranscript = fullTranscript.trim();
+      if (!fullTranscript) return;
+
+      latestWakeTextRef.current = fullTranscript;
+      setCaption(`Sun raha hoon: "${fullTranscript}"`);
+      clearWakeTimer();
+
+      if (isStopVoicePhrase(fullTranscript)) {
+        finalizeFollowup();
+        return;
+      }
+      const delayMs = lastIsFinal ? 650 : 1200;
+      wakeTimerRef.current = setTimeout(finalizeFollowup, delayMs);
+    };
+
+    rec.onerror = () => {
+      clearWakeTimer();
+      if (!conversationActiveRef.current) {
+        setState("off");
+      }
+    };
+
+    rec.onend = () => {
+      if (conversationActiveRef.current && stateRef.current === "awake" && !wakeTriggeredRef.current) {
+        try {
+          rec.start();
+        } catch {
+          conversationActiveRef.current = false;
+          setState("off");
+        }
+      }
+    };
+
+    recognitionRef.current = rec;
+    setState("awake");
+    setCaption(
+      speechLang === "hi-IN"
+        ? 'Narad active hai — ab seedhe sawaal poochhein ("Band karo" bolne par rukega)...'
+        : 'Narad active — ask your next question directly (say "Band karo" / "Stop Narad" to end)...'
+    );
+    try {
+      rec.start();
+    } catch {
+      conversationActiveRef.current = false;
+      setState("off");
+    }
+  }, [clearWakeTimer, handleCommandFlow, speechLang, stopListening]);
+
+  useEffect(() => {
+    startFollowupListeningRef.current = startFollowupListening;
+  }, [startFollowupListening]);
 
   const handleTypedSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,7 +457,12 @@ export function VoiceOrb() {
     setState("thinking");
     setCaption(`Searching: "${q}"`);
     try {
-      const res = await sendVoiceCommand(null, q);
+      const res = await sendVoiceCommand(
+        null,
+        q,
+        getCurrentContextSymbol(),
+        speechLang
+      );
       await executeVoiceResult(res);
     } catch {
       setReply("Could not analyze voice query right now.");

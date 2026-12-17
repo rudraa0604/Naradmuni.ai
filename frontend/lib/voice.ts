@@ -19,6 +19,26 @@ export function matchesWakePhrase(text: string): boolean {
   return WAKE_PHRASES.some((phrase) => lower.includes(phrase));
 }
 
+const STOP_PHRASES = [
+  "stop narad",
+  "stop listening",
+  "band karo",
+  "bas karo",
+  "bye narad",
+  "goodbye narad",
+  "thank you narad",
+  "बंद करो",
+  "बस करो",
+  "रुको नारद",
+  "धन्यवाद नारद",
+  "चुप हो जाओ",
+];
+
+export function isStopVoicePhrase(text: string): boolean {
+  const lower = text.toLowerCase().trim();
+  return STOP_PHRASES.some((phrase) => lower.includes(phrase));
+}
+
 export function extractInlineCommandAfterWake(text: string): string {
   const lower = text.toLowerCase();
   for (const phrase of WAKE_PHRASES) {

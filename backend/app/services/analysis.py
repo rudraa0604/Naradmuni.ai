@@ -29,6 +29,7 @@ from app.services import (
     ai_verdict,
     backtest,
     fundamentals,
+    global_macro,
     indicators,
     market_data,
     news,
@@ -191,12 +192,15 @@ class _AskAnswerModel(BaseModel):
 
 
 ASK_SYSTEM_PROMPT = (
-    "You answer follow-up questions about ONE Indian stock using ONLY the JSON numbers provided.\n"
+    "You are Naradmuni, a helpful conversational research assistant for Indian stocks.\n"
+    "Answer the user's SPECIFIC question naturally like a knowledgeable human analyst using ONLY the JSON provided (stock numbers, Google News RSS headlines, and Global/India macro cues).\n"
     "Rules:\n"
-    '- Never say buy, sell, sure, guaranteed, will definitely. Use "Bullish", "Neutral", "Bearish" and "signal".\n'
-    "- Do not bring in outside facts or invent numbers. If a metric is missing, say it is not available.\n"
-    "- Keep answer to 2-4 simple sentences.\n"
-    '- Return JSON: {"answer":"..."}'
+    '- Never say "buy", "sell", "sure", "sure shot", "guaranteed", or "will definitely".\n'
+    '- Instead of predicting certainty, use "Bullish", "Neutral", or "Bearish" signal and say what the news/trend suggests "for educational study — not investment advice or a guarantee".\n'
+    "- If the user asks about deals, partnerships, orders, or trade news: check the `news` list carefully. If a relevant headline is present, summarize it with source/sentiment; if NO matching deal/order headline exists in the live feed, state that honestly and mention the latest available headlines instead.\n"
+    "- If international/global cues (`global_macro`: NASDAQ, S&P 500, Brent Crude, USD/INR) are relevant, connect them briefly.\n"
+    "- Answer in clean natural Hindi (Devanagari) when reply_language asks for Hindi, else concise English. Keep to 3-5 clear sentences.\n"
+    '- Return ONLY JSON: {"answer":"..."}'
 )
 
 
@@ -206,13 +210,33 @@ async def answer_stock_question(
     *,
     simple: bool = False,
     lang: str = "en",
+    analysis_resp: StockAnalysisResponse | None = None,
 ) -> AskStockResponse:
-    res = await get_full_analysis(symbol, simple=simple, lang=lang)
+    if analysis_resp is not None:
+        res = analysis_resp
+        macro = await global_macro.get_global_macro_snapshot()
+    else:
+        res, macro = await asyncio.gather(
+            get_full_analysis(symbol, simple=simple, lang=lang),
+            global_macro.get_global_macro_snapshot(),
+        )
     q_lower = question.lower()
+
+    news_list = [
+        {
+            "title": n.title,
+            "source": n.source,
+            "published_at": n.published_at[:10],
+            "sentiment": n.sentiment,
+            "event_type": n.event_type,
+        }
+        for n in res.news.items[:8]
+    ]
 
     context: dict[str, Any] = {
         "symbol": res.symbol,
         "name": res.overview.name,
+        "sector": res.overview.sector,
         "price": res.overview.price,
         "change_pct": res.overview.change_pct,
         "score": res.score,
@@ -232,13 +256,107 @@ async def answer_stock_question(
         "invalidation": res.invalidation,
         "reasons_for": res.reasons_for,
         "risks": res.risks,
-        "reply_style": "simple beginner words" if simple else "concise factual",
-        "reply_language": "Hindi/Hinglish" if lang in ("hi", "hinglish") else "English",
+        "news": news_list,
+        "recent_14d_news_sentiment": res.news.recent_14d_sentiment,
+        "global_macro": {
+            "summary": macro.get("summary"),
+            "global_headlines": (macro.get("global_headlines") or [])[:3],
+            "india_headlines": (macro.get("india_headlines") or [])[:3],
+        },
+        "reply_style": "simple beginner words" if simple else "conversational analyst",
+        "reply_language": "Pure Hindi Devanagari ONLY" if lang in ("hi", "hinglish") else "English",
         "question": question,
     }
 
     def _rule_answer() -> dict[str, Any]:
-        if any(k in q_lower for k in ("risk", "danger", "nuksan", "problem", "galat")):
+        is_hi = lang in ("hi", "hinglish")
+        top_news = res.news.items[:2]
+        deal_news = [
+            n
+            for n in res.news.items
+            if any(
+                w in n.title.lower()
+                for w in ("deal", "order", "partner", "contract", "agreement", "tie-up", "export", "award", "acquire")
+            )
+        ]
+
+        if any(
+            k in q_lower
+            for k in (
+                "news", "khabar", "deal", "order", "offer", "partner", "tie", "trade",
+                "agreement", "खबर", "न्यूज़", "डील", "ऑर्डर", "ऑफर", "गठबंधन", "ट्रेड", "साइन",
+            )
+        ):
+            if deal_news:
+                hl = "; ".join(f"{n.title} ({n.source})" for n in deal_news[:2])
+                ans = (
+                    f"{res.overview.name} से जुड़ी ताज़ा डील/ऑर्डर खबर: {hl}। "
+                    f"अभी शेयर ₹{res.overview.price or 'N/A'} पर है और नारदमुनि स्कोर {res.score}/100 ({res.label} संकेत) है। "
+                    f"ग्लोबल संकेत: {macro.get('summary')}। यह केवल एजुकेशनल एनालिसिस है, निवेश सलाह नहीं।"
+                    if is_hi
+                    else f"Recent deal/order headlines for {res.overview.name}: {hl}. "
+                    f"The stock trades at ₹{res.overview.price or 'N/A'} with a {res.label} signal (score {res.score}/100). "
+                    f"Global cues: {macro.get('summary')}. Educational study only, not investment advice."
+                )
+            elif top_news:
+                hl = "; ".join(f"{n.title} ({n.source})" for n in top_news)
+                ans = (
+                    f"लाइव Google News RSS में {res.overview.name} की किसी नई डील या गठबंधन की पक्की खबर अभी नहीं दिखी है, "
+                    f"लेकिन ये ताज़ा खबरें मौजूद हैं: {hl}। न्यूज़ सेंटिमेंट {res.news.recent_14d_sentiment or 'तटस्थ'} और स्कोर {res.score}/100 ({res.label}) है।"
+                    if is_hi
+                    else f"No specific new deal or partnership headline appeared in live Google News RSS for {res.overview.name} right now, "
+                    f"but the latest headlines are: {hl}. Overall score is {res.score}/100 ({res.label})."
+                )
+            else:
+                ans = (
+                    f"अभी लाइव Google News RSS में {res.overview.name} से जुड़ी कोई ताज़ा बड़ी खबर उपलब्ध नहीं है। "
+                    f"टेक्निकल ट्रेंड {res.technicals.latest.trend_state} और स्कोर {res.score}/100 ({res.label}) है।"
+                    if is_hi
+                    else f"No recent headlines were found in Google News RSS for {res.overview.name} right now. "
+                    f"Current trend is {res.technicals.latest.trend_state} with score {res.score}/100 ({res.label})."
+                )
+        elif any(
+            k in q_lower
+            for k in (
+                "global", "international", "us", "nasdaq", "crude", "fed", "tariff",
+                "इंटरनेशनल", "ग्लोबल", "अंतरराष्ट्रीय", "विदेशी",
+            )
+        ):
+            g_hl = "; ".join((macro.get("global_headlines") or [])[:2])
+            ans = (
+                f"अंतरराष्ट्रीय बाज़ार के ताज़ा संकेत: {macro.get('summary')}। मुख्य ग्लोबल खबरें: {g_hl or 'उपलब्ध नहीं'}। "
+                f"{res.overview.name} अभी {res.label} संकेत ({res.score}/100) में है — एजुकेशनल अध्ययन के लिए टेक्निकल व सपोर्ट ({res.levels.support[:1] or 'N/A'}) ध्यान में रखें।"
+                if is_hi
+                else f"Live international market cues: {macro.get('summary')}. Top global headlines: {g_hl or 'N/A'}. "
+                f"{res.overview.name} holds a {res.label} signal ({res.score}/100); monitor global mood alongside support {res.levels.support[:1] or 'N/A'}."
+            )
+        elif any(
+            k in q_lower
+            for k in (
+                "badh", "badhega", "girega", "kal", "tomorrow", "up", "rise", "fall", "outlook",
+                "बढ़ने", "बढ़ेगा", "गिरेगा", "कल", "आगे",
+            )
+        ):
+            hl_note = f"ताज़ा खबर: {top_news[0].title}।" if top_news else ""
+            bias_hi = (
+                "पॉजिटिव मोमेंटम की संभावना (Bullish संकेत)"
+                if res.label == "Bullish"
+                else "दबाव या कमज़ोरी का जोखिम (Bearish संकेत)"
+                if res.label == "Bearish"
+                else "रेंज-बाउंड या तटस्थ चाल (Neutral संकेत)"
+            )
+            ans = (
+                f"एजुकेशनल पर्पस के हिसाब से {res.overview.name} (₹{res.overview.price or 'N/A'}) में अभी {bias_hi} दिख रहा है (स्कोर {res.score}/100)। "
+                f"{hl_note} ट्रेंड {res.technicals.latest.trend_state} है, सपोर्ट {res.levels.support[:1] or 'N/A'} और रेज़िस्टेंस {res.levels.resistance[:1] or 'N/A'} पर है। "
+                "ग्लोबल संकेत: "
+                f"{macro.get('summary')}। याद रखें, बाज़ार में उतार-चढ़ाव संभव है — यह गारंटी या निवेश सलाह नहीं है।"
+                if is_hi
+                else f"For educational study, {res.overview.name} (₹{res.overview.price or 'N/A'}) currently shows a {res.label} signal (score {res.score}/100), "
+                f"suggesting {'constructive momentum' if res.label == 'Bullish' else 'cautious/weak momentum' if res.label == 'Bearish' else 'sideways consolidation'}. "
+                f"Trend is {res.technicals.latest.trend_state} with support near {res.levels.support[:1] or 'N/A'} and resistance near {res.levels.resistance[:1] or 'N/A'}. "
+                "Markets carry risk — this is not a guarantee or investment advice."
+            )
+        elif any(k in q_lower for k in ("risk", "danger", "nuksan", "problem", "galat", "रिस्क", "नुकसान")):
             ans = f"Key risks for {res.overview.name}: " + " ".join(res.risks[:2]) + f" Invalidation: {res.invalidation}"
         elif any(k in q_lower for k in ("pe", "roe", "debt", "fundamental", "profit", "valuation", "growth")):
             ans = (
@@ -246,14 +364,18 @@ async def answer_stock_question(
                 f"ROE is {res.fundamentals.roe_pct or 'not available'}%, and Debt/Equity is "
                 f"{res.fundamentals.debt_to_equity if res.fundamentals.debt_to_equity is not None else 'not available'}."
             )
-        elif any(k in q_lower for k in ("support", "resistance", "level", "target", "rsi", "trend", "chart")):
+        elif any(k in q_lower for k in ("support", "resistance", "level", "target", "rsi", "trend", "chart", "सपोर्ट", "चार्ट")):
             ans = (
                 f"Trend is {res.technicals.latest.trend_state} with RSI at {res.technicals.latest.rsi14 or 'N/A'}. "
                 f"Nearest support: {res.levels.support[:2] or 'N/A'}; resistance: {res.levels.resistance[:2] or 'N/A'}."
             )
         else:
+            hl_note = f" ताज़ा खबर: {top_news[0].title}।" if top_news else ""
             ans = (
-                f"{res.overview.name} trades at ₹{res.overview.price or 'N/A'} with a {res.label} signal "
+                f"{res.overview.name} अभी ₹{res.overview.price or 'N/A'} पर ट्रेड कर रहा है और इसका नारदमुनि स्कोर {res.score}/100 ({res.label}, {res.confidence} कॉन्फिडेंस) है।{hl_note} "
+                f"{res.reasons_for[0]} मुख्य जोखिम: {res.risks[0]} (केवल एजुकेशनल एनालिसिस)।"
+                if is_hi
+                else f"{res.overview.name} trades at ₹{res.overview.price or 'N/A'} with a {res.label} signal "
                 f"(score {res.score}/100, {res.confidence} confidence). {res.reasons_for[0]} {res.risks[0]}"
             )
         return {"answer": ans}
