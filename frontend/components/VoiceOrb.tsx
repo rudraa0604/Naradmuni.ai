@@ -9,12 +9,19 @@ import {
   enrollVoiceSamples,
   getVoiceStatus,
   sendVoiceCommand,
+  translateTexts,
 } from "@/lib/api";
+import {
+  SUPPORTED_LANGUAGES,
+  type AppLanguage,
+} from "@/components/LanguageProvider";
 import {
   extractInlineCommandAfterWake,
   isStopVoicePhrase,
   matchesWakePhrase,
   speakText,
+  stopSpeech,
+  VOICE_LOCALE_MAP,
   type VoiceCommandApiResult,
 } from "@/lib/voice";
 
@@ -73,7 +80,8 @@ const ENROLL_SENTENCES = [
 export function VoiceOrb() {
   const router = useRouter();
   const [state, setState] = useState<VoiceState>("off");
-  const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
+  const [voiceOutputLang, setVoiceOutputLang] = useState<AppLanguage>("en");
+  const [translatingReply, setTranslatingReply] = useState(false);
   const [caption, setCaption] = useState<string>("");
   const [reply, setReply] = useState<string>("");
   const [typedQuery, setTypedQuery] = useState<string>("");
@@ -95,6 +103,33 @@ export function VoiceOrb() {
   const conversationActiveRef = useRef<boolean>(false);
   const activeSymbolRef = useRef<string>("");
   const startFollowupListeningRef = useRef<() => void>(() => {});
+  const voiceOutputLangRef = useRef<AppLanguage>("en");
+  const replyTextRef = useRef<string>("");
+  const speechEpochRef = useRef<number>(0);
+
+  const speechLang = VOICE_LOCALE_MAP[voiceOutputLang] || "en-IN";
+
+  useEffect(() => {
+    voiceOutputLangRef.current = voiceOutputLang;
+  }, [voiceOutputLang]);
+
+  useEffect(() => {
+    replyTextRef.current = reply;
+  }, [reply]);
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        const saved = localStorage.getItem("narad:voice-lang") as AppLanguage | null;
+        if (saved && SUPPORTED_LANGUAGES.some((l) => l.code === saved)) {
+          setVoiceOutputLang(saved);
+        }
+      } catch {
+        // ignore storage error
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     stateRef.current = state;
@@ -131,6 +166,7 @@ export function VoiceOrb() {
   }, []);
 
   const stopListening = useCallback(() => {
+    const epoch = ++speechEpochRef.current;
     conversationActiveRef.current = false;
     clearWakeTimer();
     wakeTriggeredRef.current = false;
@@ -140,14 +176,8 @@ export function VoiceOrb() {
       // ignore
     }
     recognitionRef.current = null;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
-    setState("off");
+    stopSpeech();
+    if (epoch) setState("off");
   }, [clearWakeTimer]);
 
   // Stop mic immediately when tab is hidden (rules.md D.1)
@@ -270,8 +300,10 @@ export function VoiceOrb() {
 
   const executeVoiceResult = useCallback(
     async (res: VoiceCommandApiResult) => {
+      const myEpoch = ++speechEpochRef.current;
       setCaption(res.transcript ? `Heard: "${res.transcript}"` : "Voice processed");
       setReply(res.spoken_summary);
+      replyTextRef.current = res.spoken_summary;
       setCandidates(res.clarify ? res.candidates : []);
       if (res.symbol) {
         activeSymbolRef.current = res.symbol;
@@ -282,14 +314,67 @@ export function VoiceOrb() {
       }
 
       setState("speaking");
-      await speakText(res.spoken_summary, res.language || "en", "female");
+      await speakText(res.spoken_summary, res.language || voiceOutputLangRef.current || "en", "female");
+      return myEpoch;
     },
     [router]
+  );
+
+  const handleVoiceLangChange = useCallback(
+    async (nextLang: AppLanguage) => {
+      setVoiceOutputLang(nextLang);
+      voiceOutputLangRef.current = nextLang;
+      try {
+        localStorage.setItem("narad:voice-lang", nextLang);
+      } catch {
+        // ignore storage error
+      }
+
+      const currentReply = replyTextRef.current.trim();
+      if (!currentReply) {
+        return;
+      }
+
+      const myEpoch = ++speechEpochRef.current;
+      stopSpeech();
+      setTranslatingReply(true);
+      const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === nextLang);
+      setCaption(`Translating to ${langMeta?.label || nextLang}...`);
+
+      try {
+        const res = await translateTexts(nextLang, [currentReply]);
+        if (speechEpochRef.current !== myEpoch) return;
+        const translated = (res.translations?.[0] || currentReply).trim() || currentReply;
+        setReply(translated);
+        replyTextRef.current = translated;
+        setTranslatingReply(false);
+        setCaption(`Speaking in ${langMeta?.label || nextLang}`);
+        setState("speaking");
+        await speakText(translated, nextLang, "female");
+        if (speechEpochRef.current !== myEpoch) return;
+        if (conversationActiveRef.current && getSpeechRecognitionCtor() && !document.hidden) {
+          setTimeout(() => {
+            if (speechEpochRef.current === myEpoch && conversationActiveRef.current && !document.hidden) {
+              startFollowupListeningRef.current();
+            }
+          }, 260);
+        } else {
+          setState("off");
+        }
+      } catch {
+        if (speechEpochRef.current === myEpoch) {
+          setTranslatingReply(false);
+          setState(conversationActiveRef.current ? "awake" : "off");
+        }
+      }
+    },
+    []
   );
 
   const handleCommandFlow = useCallback(
     async (inlineHint = "", skipWakeGreeting = false) => {
       conversationActiveRef.current = true;
+      let myEpoch = speechEpochRef.current;
       try {
         let blob: Blob | null = null;
         let hint = inlineHint.trim();
@@ -318,23 +403,27 @@ export function VoiceOrb() {
 
         setState("thinking");
         setCaption(hint ? `Analyzing: "${hint}"` : "Understanding speech...");
+        const chosenOutLang = voiceOutputLangRef.current;
         const res = await sendVoiceCommand(
           blob,
           hint,
           getCurrentContextSymbol(),
-          speechLang
+          speechLang,
+          chosenOutLang
         );
-        await executeVoiceResult(res);
+        myEpoch = await executeVoiceResult(res);
       } catch {
         setReply("Microphone permission or voice command failed. Please check mic & try again.");
         conversationActiveRef.current = false;
       } finally {
         wakeTriggeredRef.current = false;
-        if (conversationActiveRef.current && getSpeechRecognitionCtor() && !document.hidden) {
+        if (speechEpochRef.current !== myEpoch) {
+          // User switched language mid-speech; handleVoiceLangChange owns the turn now
+        } else if (conversationActiveRef.current && getSpeechRecognitionCtor() && !document.hidden) {
           setTimeout(() => {
-            if (conversationActiveRef.current && !document.hidden) {
+            if (speechEpochRef.current === myEpoch && conversationActiveRef.current && !document.hidden) {
               startFollowupListeningRef.current();
-            } else {
+            } else if (speechEpochRef.current === myEpoch) {
               setState("off");
             }
           }, 260);
@@ -456,18 +545,22 @@ export function VoiceOrb() {
     setTypedQuery("");
     setState("thinking");
     setCaption(`Searching: "${q}"`);
+    let myEpoch = speechEpochRef.current;
     try {
       const res = await sendVoiceCommand(
         null,
         q,
         getCurrentContextSymbol(),
-        speechLang
+        speechLang,
+        voiceOutputLangRef.current
       );
-      await executeVoiceResult(res);
+      myEpoch = await executeVoiceResult(res);
     } catch {
       setReply("Could not analyze voice query right now.");
     } finally {
-      setState("off");
+      if (speechEpochRef.current === myEpoch) {
+        setState("off");
+      }
     }
   };
 
@@ -649,20 +742,52 @@ export function VoiceOrb() {
               <Volume2 className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
               Narad Voice ({state})
             </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSpeechLang((l) => (l === "en-IN" ? "hi-IN" : "en-IN"))}
-                title="Switch speech recognition accent"
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:border-emerald-300 hover:text-emerald-800"
-              >
-                {speechLang === "hi-IN" ? "हिंदी" : "Hinglish"}
-              </button>
+            <div className="flex items-center gap-1">
+              <div className="notranslate flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => void handleVoiceLangChange("en")}
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-bold transition ${
+                    voiceOutputLang === "en"
+                      ? "bg-emerald-700 text-white"
+                      : "text-slate-600 hover:text-emerald-800"
+                  }`}
+                  aria-label="Speak and reply in English"
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleVoiceLangChange("hi")}
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-bold transition ${
+                    voiceOutputLang === "hi"
+                      ? "bg-emerald-700 text-white"
+                      : "text-slate-600 hover:text-emerald-800"
+                  }`}
+                  aria-label="Speak and reply in Hindi"
+                >
+                  हिं
+                </button>
+                <select
+                  aria-label="Select voice assistant language"
+                  value={voiceOutputLang}
+                  disabled={translatingReply}
+                  onChange={(e) => void handleVoiceLangChange(e.target.value as AppLanguage)}
+                  className="max-w-[78px] rounded bg-transparent px-1 py-0.5 text-[11px] font-semibold text-slate-700 focus:outline-none"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setCaption("");
                   setReply("");
+                  replyTextRef.current = "";
                   setCandidates([]);
                   stopListening();
                 }}

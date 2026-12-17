@@ -120,12 +120,36 @@ const FEMALE_VOICE_HINTS = [
   "female",
 ];
 
+export const VOICE_LOCALE_MAP: Record<string, string> = {
+  en: "en-IN",
+  hi: "hi-IN",
+  mr: "mr-IN",
+  gu: "gu-IN",
+  ta: "ta-IN",
+  te: "te-IN",
+  bn: "bn-IN",
+  kn: "kn-IN",
+  pa: "pa-IN",
+  es: "es-ES",
+  fr: "fr-FR",
+};
+
+export function stopSpeech(): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // ignore
+  }
+}
+
 function pickVoiceByPreference(
   voices: SpeechSynthesisVoice[],
   text: string,
-  lang: "hi" | "en",
+  lang: string,
   gender: "male" | "female"
 ): { voice: SpeechSynthesisVoice | undefined } {
+  const normLang = (lang || "en").toLowerCase().split("-")[0];
   const hasDevanagari = /[\u0900-\u097F]/.test(text);
   if (!voices || voices.length === 0) {
     return { voice: undefined };
@@ -142,23 +166,27 @@ function pickVoiceByPreference(
     const isMale = MALE_VOICE_HINTS.some((h) => name.includes(h));
     const isFemale = FEMALE_VOICE_HINTS.some((h) => name.includes(h));
 
-    if (gender === "female") {
-      if (isFemale) score += 120;
-      if (isMale) score -= 120;
-      if (lang === "hi" && vLang.startsWith("hi")) score += 60;
-      else if (vLang.startsWith("en-in")) score += 45;
-      else if (vLang.startsWith("en")) score += 30;
+    if (normLang === "en") {
+      if (vLang.startsWith("en-in")) score += 260;
+      else if (vLang.startsWith("en")) score += 220;
+      else score -= 120;
+    } else if (normLang === "hi") {
+      if (vLang.startsWith("hi")) score += 280;
+      else if (vLang.startsWith("en-in")) score += 60;
+      else score -= 120;
     } else {
-      if (isMale) score += 120;
-      if (isFemale) score -= 140;
-      if (hasDevanagari) {
-        if (vLang.startsWith("hi")) score += 80;
-        else if (vLang.startsWith("en-in")) score += 15;
-      } else {
-        if (vLang.startsWith("en-in")) score += 45;
-        else if (vLang.startsWith("en")) score += 35;
-        else if (lang === "hi" && vLang.startsWith("hi")) score += 25;
-      }
+      if (vLang.startsWith(normLang)) score += 320;
+      else if (hasDevanagari && vLang.startsWith("hi")) score += 120;
+      else if (vLang.startsWith("en-in")) score += 40;
+      else score -= 100;
+    }
+
+    if (gender === "female") {
+      if (isFemale) score += 80;
+      if (isMale) score -= 80;
+    } else {
+      if (isMale) score += 80;
+      if (isFemale) score -= 90;
     }
 
     if (v.localService) score += 5;
@@ -174,7 +202,7 @@ function pickVoiceByPreference(
 
 export function speakText(
   text: string,
-  lang: "hi" | "en" = "en",
+  lang = "en",
   gender: "male" | "female" = "female"
 ): Promise<void> {
   return new Promise((resolve) => {
@@ -184,6 +212,7 @@ export function speakText(
     }
     try {
       window.speechSynthesis.cancel();
+      const normLang = (lang || "en").toLowerCase().split("-")[0];
       const chunks = splitIntoSpeechChunks(text);
       let idx = 0;
 
@@ -194,10 +223,10 @@ export function speakText(
         }
         const chunkText = chunks[idx];
         const utter = new SpeechSynthesisUtterance(chunkText);
-        let pickedLang = lang === "hi" ? "hi-IN" : "en-IN";
+        let pickedLang = VOICE_LOCALE_MAP[normLang] || "en-IN";
         try {
           const voices = window.speechSynthesis.getVoices();
-          const { voice } = pickVoiceByPreference(voices, chunkText, lang, gender);
+          const { voice } = pickVoiceByPreference(voices, chunkText, normLang, gender);
           if (voice) {
             utter.voice = voice;
             pickedLang = voice.lang || pickedLang;
@@ -239,7 +268,7 @@ export interface VoiceCommandApiResult {
   similarity: number | null;
   transcript: string;
   intent: string;
-  language: "hi" | "en";
+  language: string;
   symbol: string | null;
   clarify: boolean;
   candidates: { symbol: string; name: string }[];

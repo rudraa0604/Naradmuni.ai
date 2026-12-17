@@ -31,7 +31,7 @@ class VoiceCommandResponse(BaseModel):
     similarity: float | None = None
     transcript: str
     intent: VoiceIntentType
-    language: Literal["hi", "en"] = "en"
+    language: str = "en"
     symbol: str | None = None
     clarify: bool = False
     candidates: list[VoiceCandidate] = Field(default_factory=list)

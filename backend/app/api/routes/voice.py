@@ -56,6 +56,15 @@ def _optional_user(
     return db.query(User).filter(User.id == uid).first()
 
 
+async def _localize_spoken(text: str, target_lang: str) -> str:
+    """Translate generated English text to any regional/global language (other than built-in hi/en)."""
+    if target_lang in ("en", "hi", ""):
+        return text
+    from app.api.routes.ui import translate_text
+
+    return await translate_text(text, target_lang)
+
+
 def _format_stock_spoken_summary(res: Any, language: str) -> str:
     name = res.overview.name
     sector = res.overview.sector or "Indian equity"
@@ -79,28 +88,28 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
     top_news = res.news.items[0].title if getattr(res, "news", None) and res.news.items else ""
 
     if language == "hi":
-        px_part = f"iska current price {price} rupaye hai" if price is not None else "price abhi available nahi hai"
-        chg_part = f", aaj {chg:+.2f} percent move ke saath" if chg is not None else ""
-        tech_part = f"Technical side par trend {trend} hai" + (f" aur RSI {rsi} par hai." if rsi is not None else ".")
+        px_part = f"वर्तमान भाव {price} रुपये है" if price is not None else "भाव अभी उपलब्ध नहीं है"
+        chg_part = f" (आज {chg:+.2f}% बदलाव)" if chg is not None else ""
+        tech_part = f"तकनीकी रुझान {trend} है" + (f" और RSI {rsi} पर है।" if rsi is not None else "।")
         lvl_part = (
-            f" Support {sup} ke aaspaas aur resistance {res_lvl} ke paas dikhta hai."
+            f" मुख्य सपोर्ट {sup} और रेज़िस्टेंस {res_lvl} के पास है।"
             if sup or res_lvl
             else ""
         )
         fund_part = (
-            f" Fundamentals ki baat karein to P/E {pe if pe is not None else 'N/A'}, "
-            f"ROE {f'{roe}%' if roe is not None else 'N/A'}, aur Debt-to-Equity {de if de is not None else 'N/A'} hai."
+            f" फंडामेंटल में P/E {pe if pe is not None else 'उपलब्ध नहीं'}, "
+            f"ROE {f'{roe}%' if roe is not None else 'उपलब्ध नहीं'}, और कर्ज़-से-इक्विटी {de if de is not None else 'उपलब्ध नहीं'} है।"
         )
-        bt_part = f" 5 saal ke backtest test period mein strategy ne {bt_ret}% vs buy-and-hold {bh_ret}% diya."
-        news_part = f" Taaza khabar: {top_news}." if top_news else ""
+        bt_part = f" 5-वर्षीय बैकटेस्ट (backtest) में रणनीति ने {bt_ret}% जबकि बाय-एंड-होल्ड ने {bh_ret}% रिटर्न दिया।"
+        news_part = f" ताज़ा समाचार: {top_news}।" if top_news else ""
         return (
-            f"{name} ({sector}) — {px_part}{chg_part}. "
-            f"Naradmuni research score 100 mein se {score} hai, yaani signal abhi {label} hai ({conf} confidence). "
+            f"{name} ({sector}) — {px_part}{chg_part}। "
+            f"नारदमुनि रिसर्च स्कोर 100 में से {score} है, जो अभी {label} संकेत ({conf} कॉन्फिडेंस) दर्शाता है। "
             f"{tech_part}{lvl_part}{fund_part}{bt_part}{news_part} "
-            f"Positive points: {reasons} "
-            f"Mukhya risks: {risks} "
-            f"Invalidation level: {res.invalidation} "
-            "Yeh sirf educational research signal hai, investment salah nahi; market mein risk rehta hai."
+            f"प्रमुख बिंदु: {reasons} "
+            f"मुख्य जोखिम: {risks} "
+            f"अमान्यकरण स्तर: {res.invalidation} "
+            "यह केवल शैक्षिक विश्लेषण है, निवेश सलाह नहीं; बाज़ार में जोखिम निहित है।"
         )
 
     px_part = f"trading at ₹{price}" if price is not None else "price currently unavailable"
@@ -212,6 +221,7 @@ async def voice_command(
     transcript_hint: str = Form(default=""),
     active_symbol: str = Form(default=""),
     language_hint: str = Form(default=""),
+    output_lang: str = Form(default=""),
     user: User | None = Depends(_optional_user),
 ) -> VoiceCommandResponse:
     audio_bytes = b""
@@ -273,11 +283,10 @@ async def voice_command(
         )
 
     parsed = await voice_intent.parse_voice_intent(transcript)
-    reply_lang: Any = (
-        "hi"
-        if parsed.language == "hi" or language_hint.lower().startswith("hi")
-        else "en"
-    )
+    explicit_lang = output_lang.strip().lower().split("-")[0]
+    hint_lang = language_hint.strip().lower().split("-")[0]
+    # Explicit user selection in Voice Assistant overrides auto-detected spoken language
+    reply_lang: str = explicit_lang or (hint_lang if hint_lang and hint_lang != "auto" else parsed.language)
 
     if parsed.intent == "global_market":
         macro = await global_macro.get_global_macro_snapshot()
@@ -290,6 +299,7 @@ async def voice_command(
             else f"Live global and India market cues: {macro.get('summary')}. "
             f"Top global headlines: {g_hl or 'N/A'}. India market news: {in_hl or 'N/A'}."
         )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
@@ -305,16 +315,17 @@ async def voice_command(
         gainers = scanner.get_scanner_list("gainers").items[:3]
         names = ", ".join(f"{x.symbol.removesuffix('.NS')} ({x.change_pct:+.1f}%)" for x in gainers)
         summary = (
-            f"Aaj ke top gainers hain: {names or 'data abhi load ho raha hai'}."
-            if parsed.language == "hi"
+            f"आज के शीर्ष बढ़त वाले शेयर हैं: {names or 'डेटा अभी लोड हो रहा है'}।"
+            if reply_lang == "hi"
             else f"Today's top gainers include: {names or 'loading snapshot'}."
         )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="market_gainers",
-            language=parsed.language,
+            language=reply_lang,
             spoken_summary=summary,
             redirect_to="/live",
             data={"items": [x.model_dump() for x in gainers]},
@@ -324,16 +335,17 @@ async def voice_command(
         losers = scanner.get_scanner_list("losers").items[:3]
         names = ", ".join(f"{x.symbol.removesuffix('.NS')} ({x.change_pct:+.1f}%)" for x in losers)
         summary = (
-            f"Aaj ke top losers hain: {names or 'data abhi load ho raha hai'}."
-            if parsed.language == "hi"
+            f"आज सबसे अधिक गिरावट वाले शेयर हैं: {names or 'डेटा अभी लोड हो रहा है'}।"
+            if reply_lang == "hi"
             else f"Today's top losers include: {names or 'loading snapshot'}."
         )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="market_losers",
-            language=parsed.language,
+            language=reply_lang,
             spoken_summary=summary,
             redirect_to="/live",
             data={"items": [x.model_dump() for x in losers]},
@@ -343,29 +355,36 @@ async def voice_command(
         sigs = scanner.get_scanner_list("signals").items[:3]
         names = ", ".join(f"{x.symbol.removesuffix('.NS')} (score {x.quick_score})" for x in sigs)
         summary = (
-            f"Abhi strong bullish signals mein hain: {names or 'live scanner dekh sakte hain'}."
-            if parsed.language == "hi"
+            f"अभी मज़बूत सकारात्मक संकेतों में ये शेयर शामिल हैं: {names or 'लाइव स्कैनर देख सकते हैं'}।"
+            if reply_lang == "hi"
             else f"Top bullish scanner signals right now: {names or 'open Live Market tab'}."
         )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="market_signals",
-            language=parsed.language,
+            language=reply_lang,
             spoken_summary=summary,
             redirect_to="/live",
             data={"items": [x.model_dump() for x in sigs]},
         )
 
     if parsed.intent == "open_watchlist":
+        summary = (
+            "आपकी वॉचलिस्ट खोल रहा हूँ।"
+            if reply_lang == "hi"
+            else "Opening your watchlist."
+        )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="open_watchlist",
-            language=parsed.language,
-            spoken_summary="Aapki watchlist khol raha hoon." if parsed.language == "hi" else "Opening your watchlist.",
+            language=reply_lang,
+            spoken_summary=summary,
             redirect_to="/watchlist",
         )
 
@@ -385,33 +404,47 @@ async def voice_command(
                 spoken_summary=qa.answer,
                 data={"provider_used": qa.provider_used},
             )
+        summary = (
+            "किस कंपनी के बारे में पूछ रहे हैं? जैसे बोलें: आईटीसी या टाटा मोटर्स में कोई नई खबर है?"
+            if reply_lang == "hi"
+            else "Which company are you asking about? For example say: check ITC or Tata Motors news."
+        )
+        summary = await _localize_spoken(summary, reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
             transcript=transcript,
             intent="ask_followup",
             language=reply_lang,
-            spoken_summary=(
-                "किस कंपनी के बारे में पूछ रहे हैं? जैसे बोलें: आईटीसी या टाटा मोटर्स में कोई नई खबर है?"
-                if reply_lang == "hi"
-                else "Which company are you asking about? For example say: check ITC or Tata Motors news."
-            ),
+            spoken_summary=summary,
         )
 
     if parsed.intent == "analyze_stock" and parsed.symbol_text:
         matches, clarify = symbols.search_symbols(parsed.symbol_text, limit=3)
         if not matches:
+            msg = await _localize_spoken(
+                "माफ़ कीजिए, शेयर का नाम स्पष्ट नहीं समझ आया। कृपया दोबारा बोलेंगे?"
+                if reply_lang == "hi"
+                else "Sorry, I did not recognize that share name. Could you say it again?",
+                reply_lang,
+            )
             return VoiceCommandResponse(
                 verified=True,
                 similarity=similarity,
                 transcript=transcript,
                 intent="unknown",
                 language=reply_lang,
-                spoken_summary="Maaf kijiye, share ka naam samajh nahi aaya. Dobara bolenge?",
+                spoken_summary=msg,
             )
         if clarify and len(matches) >= 2:
             cands = [VoiceCandidate(symbol=e.symbol, name=e.name) for e, _ in matches[:3]]
             opts = ", ".join(c.name.replace(" Ltd.", "") for c in cands)
+            msg = await _localize_spoken(
+                f"क्या आपका मतलब इनमें से किसी शेयर से है: {opts}?"
+                if reply_lang == "hi"
+                else f"Did you mean one of these shares: {opts}?",
+                reply_lang,
+            )
             return VoiceCommandResponse(
                 verified=True,
                 similarity=similarity,
@@ -420,7 +453,7 @@ async def voice_command(
                 language=reply_lang,
                 clarify=True,
                 candidates=cands,
-                spoken_summary=f"Kya aapka matlab {opts} mein se koi hai?",
+                spoken_summary=msg,
             )
 
         target_sym = matches[0][0].symbol
@@ -432,7 +465,7 @@ async def voice_command(
             )
             summary = qa.answer
         else:
-            summary = _format_stock_spoken_summary(res, reply_lang)
+            summary = await _localize_spoken(_format_stock_spoken_summary(res, reply_lang), reply_lang)
         return VoiceCommandResponse(
             verified=True,
             similarity=similarity,
@@ -450,11 +483,17 @@ async def voice_command(
             },
         )
 
+    fallback_msg = await _localize_spoken(
+        "माफ़ कीजिए, मैं स्पष्ट नहीं समझ पाया। कृपया दोबारा बोलेंगे?"
+        if reply_lang == "hi"
+        else "Sorry, I did not catch that clearly. Could you please repeat?",
+        reply_lang,
+    )
     return VoiceCommandResponse(
         verified=True,
         similarity=similarity,
         transcript=transcript,
         intent="unknown",
-        language=parsed.language,
-        spoken_summary="Maaf kijiye, dobara bolenge?",
+        language=reply_lang,
+        spoken_summary=fallback_msg,
     )

@@ -249,17 +249,28 @@ export function verifyVoiceTest(
   return apiFetch("/voice/verify-test", { method: "POST", body: fd });
 }
 
+export function translateTexts(
+  targetLang: string,
+  texts: string[]
+): Promise<{ translations: string[] }> {
+  return apiFetch("/ui/translate", {
+    method: "POST",
+    body: JSON.stringify({ target_lang: targetLang, texts }),
+  });
+}
+
 export function sendVoiceCommand(
   audioBlob: Blob | null,
   transcriptHint: string,
   activeSymbol = "",
-  languageHint = ""
+  languageHint = "",
+  outputLang = ""
 ): Promise<{
   verified: boolean;
   similarity: number | null;
   transcript: string;
   intent: string;
-  language: "hi" | "en";
+  language: string;
   symbol: string | null;
   clarify: boolean;
   candidates: { symbol: string; name: string }[];
@@ -276,6 +287,9 @@ export function sendVoiceCommand(
   }
   if (languageHint) {
     fd.append("language_hint", languageHint);
+  }
+  if (outputLang) {
+    fd.append("output_lang", outputLang);
   }
   return apiFetch("/voice/command", { method: "POST", body: fd });
 }

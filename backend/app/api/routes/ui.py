@@ -40,13 +40,49 @@ class _TranslateBatchOut(BaseModel):
     translations: list[str]
 
 
+async def translate_text(text: str, target_lang: str) -> str:
+    """Translate a single paragraph cleanly via the cached free LLM translator."""
+    clean_in = text.strip()
+    if not clean_in:
+        return ""
+    lang = target_lang.strip().lower()
+    if not lang or lang in ("hinglish",):
+        return clean_in
+    lang_desc = LANG_NAMES.get(lang, lang)
+    trimmed = clean_in[:1500]
+    cache_key = f"{lang}:{trimmed}"
+    with _trans_lock:
+        if cache_key in _trans_cache:
+            return _trans_cache[cache_key]
+
+    prompt = (
+        f"Translate the following Indian stock market research text into natural {lang_desc}. "
+        "Keep brand names like 'Naradmuni.ai', stock symbols like 'TCS.NS', and all numbers/percentages accurate. "
+        "Never use buy, sell, sure, guaranteed, or will definitely; keep Bullish/Neutral/Bearish educational tone. "
+        'Return ONLY JSON: {"translations": ["..."]}'
+    )
+    out = await generate_json(
+        prompt,
+        f"Strings: {[trimmed]}",
+        _TranslateBatchOut,
+        task="explain_simple",
+        public_data_only=True,
+        rules_fallback=lambda: {"translations": [trimmed]},
+    )
+    translated_list = out.get("translations") or [trimmed]
+    result = str(translated_list[0]).strip() or trimmed
+    with _trans_lock:
+        _trans_cache[cache_key] = result
+    return result
+
+
 @router.post("/translate")
 @limiter.limit("30/minute")
 async def translate_ui_batch(request: Request, body: TranslateBatchRequest) -> dict[str, list[str]]:
-    """Translate public UI labels to any supported language via free LLM cache."""
+    """Translate public UI labels or voice replies to any supported language via free LLM cache."""
     lang = body.target_lang.strip().lower()
     lang_desc = LANG_NAMES.get(lang, lang)
-    items = [t[:280] for t in body.texts]
+    items = [t[:1500] for t in body.texts]
 
     missing_indices: list[int] = []
     results = list(items)

@@ -233,6 +233,15 @@ async def answer_stock_question(
         for n in res.news.items[:8]
     ]
 
+    from app.api.routes.ui import LANG_NAMES
+
+    norm_lang = (lang or "en").strip().lower().split("-")[0]
+    lang_desc = (
+        "Pure Hindi Devanagari ONLY (no Roman Hinglish)"
+        if norm_lang == "hi"
+        else LANG_NAMES.get(norm_lang, "English")
+    )
+
     context: dict[str, Any] = {
         "symbol": res.symbol,
         "name": res.overview.name,
@@ -264,12 +273,12 @@ async def answer_stock_question(
             "india_headlines": (macro.get("india_headlines") or [])[:3],
         },
         "reply_style": "simple beginner words" if simple else "conversational analyst",
-        "reply_language": "Pure Hindi Devanagari ONLY" if lang in ("hi", "hinglish") else "English",
+        "reply_language": lang_desc,
         "question": question,
     }
 
     def _rule_answer() -> dict[str, Any]:
-        is_hi = lang in ("hi", "hinglish")
+        is_hi = norm_lang in ("hi", "hinglish")
         top_news = res.news.items[:2]
         deal_news = [
             n
@@ -396,10 +405,16 @@ async def answer_stock_question(
         validator=_validate_ask,
         rules_fallback=_rule_answer,
     )
+    ans_text = str(out.get("answer") or _rule_answer()["answer"])
+    if norm_lang not in ("en", "hi", "hinglish") and provider == "rules":
+        from app.api.routes.ui import translate_text
+
+        ans_text = await translate_text(ans_text, norm_lang)
+
     return AskStockResponse(
         symbol=res.symbol,
         question=question,
-        answer=str(out.get("answer") or _rule_answer()["answer"]),
+        answer=ans_text,
         provider_used=provider,
         as_of=res.as_of,
     )
