@@ -166,7 +166,7 @@ function OptionsPageInner() {
   const pct = formatSignedPct(data?.overview.change_pct);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-4 py-6">
+    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 py-5 sm:py-6">
       <div className="print:hidden">
       {/* Options Universe Selector Bar (Indices + Searchable NSE F&O Stocks) */}
       <section
@@ -237,7 +237,7 @@ function OptionsPageInner() {
         {/* Searchable NSE F&O Stock Options Selector */}
         <div className="mt-4 border-t border-[#DCE5EF]/80 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]"
                 aria-hidden="true"

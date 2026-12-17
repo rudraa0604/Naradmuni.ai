@@ -6,11 +6,11 @@ import { AboutDeveloperSection } from "@/components/AboutDeveloperSection";
 
 export default function LandingPage() {
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 pb-8 pt-4 sm:pt-7">
+    <main className="mx-auto w-full max-w-[1280px] overflow-x-clip px-3 sm:px-4 pb-10 pt-3.5 sm:pt-7 [&>*]:min-w-0">
       {/* SLIDE 1: GLOWING LOGO GLASSMORPHIC LANDING HERO */}
       <section
         aria-label="Naradmuni AI Hero Landing"
-        className="glass-panel relative overflow-hidden rounded-2xl sm:rounded-3xl px-4 py-6 sm:px-8 sm:py-9"
+        className="glass-panel relative overflow-hidden rounded-2xl sm:rounded-3xl px-3.5 py-5 sm:px-8 sm:py-9"
       >
         {/* Soft glassmorphic light orbs behind hero */}
         <div
@@ -22,7 +22,7 @@ export default function LandingPage() {
           className="pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-amber-300/30 blur-3xl"
         />
 
-        <div className="relative grid gap-6 lg:gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+        <div className="relative grid gap-6 lg:gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center [&>*]:min-w-0">
           <LandingHeroCopy />
 
           {/* Glowing Circular Naradmuni AI Logo Showcase */}

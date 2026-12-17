@@ -74,24 +74,24 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-emerald-900/15 bg-white/80 backdrop-blur-xl shadow-[0_6px_28px_-10px_rgba(6,78,59,0.12)]">
-        <div className="mx-auto flex h-14 sm:h-16 max-w-[1280px] items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4">
+      <header className="sticky top-0 z-40 w-full border-b border-emerald-900/15 bg-white/80 backdrop-blur-xl shadow-[0_6px_28px_-10px_rgba(6,78,59,0.12)]">
+        <div className="mx-auto flex h-14 sm:h-16 w-full max-w-[1280px] items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
           {/* Brand */}
           <Link
             href="/"
-            className="notranslate group flex shrink-0 items-center gap-2 text-base sm:text-lg font-bold text-slate-900"
+            className="notranslate group flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2 text-[15px] sm:text-lg font-bold text-slate-900"
           >
-            <span className="relative flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full shadow-[0_0_18px_rgba(245,158,11,0.45)] ring-2 ring-amber-400/75 transition group-hover:scale-105 group-hover:shadow-[0_0_24px_rgba(5,150,105,0.45)]">
+            <span className="relative flex h-7 w-7 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full shadow-[0_0_16px_rgba(245,158,11,0.42)] ring-2 ring-amber-400/75 transition group-hover:scale-105 group-hover:shadow-[0_0_24px_rgba(5,150,105,0.45)]">
               <Image
                 src="/logo-circle.png"
                 alt="Naradmuni AI logo"
                 width={40}
                 height={40}
-                className="h-8 w-8 sm:h-10 sm:w-10 rounded-full object-cover"
+                className="h-7 w-7 sm:h-10 sm:w-10 rounded-full object-cover"
                 priority
               />
             </span>
-            <span>
+            <span className="truncate">
               Naradmuni<span className="text-emerald-700">.ai</span>
             </span>
           </Link>
@@ -157,21 +157,24 @@ export function Navbar() {
             </svg>
           </nav>
 
-          {/* Compact Nav for medium screens */}
-          <nav aria-label="Tablet Navigation" className="hidden items-center gap-1 md:flex lg:hidden">
+          {/* Compact Nav for medium/tablet screens */}
+          <nav
+            aria-label="Tablet Navigation"
+            className="no-scrollbar hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto px-1 md:flex lg:hidden"
+          >
             {NAV_ITEMS.slice(1).map(({ href, label, icon: Icon }) => {
               const active = pathname?.startsWith(href);
               return (
                 <Link
                   key={href}
                   href={href}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
                     active
                       ? "bg-emerald-700 text-white shadow-sm"
                       : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{label}</span>
                 </Link>
               );
@@ -179,13 +182,13 @@ export function Navbar() {
           </nav>
 
           {/* Right side: Gold Rush EN | हिं + Starlight Day/Night + Account */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Gold Rush Language Pill + All-Language dropdown */}
-            <div className="relative flex items-center gap-1 rounded-full border border-amber-400/45 bg-[#0B2E26] p-1 shadow-[0_4px_16px_-4px_rgba(217,119,6,0.28)]">
+            <div className="relative flex items-center gap-0.5 sm:gap-1 rounded-full border border-amber-400/45 bg-[#0B2E26] p-0.5 sm:p-1 shadow-[0_4px_16px_-4px_rgba(217,119,6,0.28)]">
               <button
                 type="button"
                 onClick={() => setLang("en")}
-                className={`notranslate btn-pill ${
+                className={`notranslate btn-pill !px-1.5 sm:!px-2.5 !py-0.5 sm:!py-1 !text-[11px] sm:!text-xs ${
                   lang === "en" ? "gold-rush-active" : "text-slate-300 hover:text-white"
                 }`}
                 aria-label="Switch website language to English"
@@ -195,7 +198,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setLang("hi")}
-                className={`notranslate btn-pill ${
+                className={`notranslate btn-pill !px-1.5 sm:!px-2.5 !py-0.5 sm:!py-1 !text-[11px] sm:!text-xs ${
                   lang === "hi" ? "gold-rush-active" : "text-slate-300 hover:text-white"
                 }`}
                 aria-label="Switch website language to Hindi"
@@ -209,23 +212,23 @@ export function Navbar() {
                 aria-expanded={langMenuOpen}
                 aria-label="Open all languages website translator"
                 title="Translate website to any Indian or global language"
-                className={`btn-pill ${
+                className={`btn-pill !px-1.5 sm:!px-2 !py-0.5 sm:!py-1 !text-[11px] sm:!text-xs ${
                   lang !== "en" && lang !== "hi"
                     ? "gold-rush-active"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
-                <Globe className={`h-3.5 w-3.5 ${translating ? "animate-spin" : ""}`} aria-hidden="true" />
+                <Globe className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${translating ? "animate-spin" : ""}`} aria-hidden="true" />
                 {lang !== "en" && lang !== "hi" && (
                   <span className="notranslate">
                     {SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.short || lang}
                   </span>
                 )}
-                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                <ChevronDown className="hidden sm:inline h-3 w-3" aria-hidden="true" />
               </button>
 
               {langMenuOpen && (
-                <div className="notranslate absolute right-0 top-12 z-50 w-52 rounded-2xl border border-emerald-200 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl">
+                <div className="notranslate fixed sm:absolute right-2 sm:right-0 top-14 sm:top-12 z-50 w-52 max-w-[calc(100vw-1rem)] rounded-2xl border border-emerald-200 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl">
                   <p className="px-2.5 py-1.5 text-xs font-bold text-emerald-700">
                     Website Translator
                   </p>
@@ -264,9 +267,10 @@ export function Navbar() {
 
             <Link
               href="/login"
-              className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-3 sm:px-3.5 text-xs font-semibold text-slate-900 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/70"
+              aria-label="Account & Voice Settings"
+              className="inline-flex h-7 w-7 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white/95 p-0 sm:px-3.5 text-xs font-semibold text-slate-900 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/70"
             >
-              <User className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              <User className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-700" aria-hidden="true" />
               <span className="hidden sm:inline">Account</span>
             </Link>
           </div>

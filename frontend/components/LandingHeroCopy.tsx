@@ -10,10 +10,10 @@ export function LandingHeroCopy() {
   const isHindiUI = lang === "hi";
 
   return (
-    <div className="text-center lg:text-left">
-      <span className="notranslate inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/90 px-3.5 py-1 text-xs font-semibold text-emerald-700 shadow-xs backdrop-blur-md">
-        <Sparkles className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-        ॐ सत्यं ज्ञानं विवेकः · नारद मुनी बाज़ार शोध
+    <div className="min-w-0 text-center lg:text-left">
+      <span className="notranslate inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/90 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-700 shadow-xs backdrop-blur-md">
+        <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+        <span>ॐ सत्यं ज्ञानं विवेकः · नारद मुनी बाज़ार शोध</span>
       </span>
 
       <h1 className="mt-4 text-slate-900">

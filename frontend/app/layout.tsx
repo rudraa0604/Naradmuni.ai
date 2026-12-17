@@ -59,12 +59,12 @@ export default function RootLayout({
       className={`${inter.variable} ${notoDevanagari.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full w-full flex flex-col overflow-x-clip">
         <ThemeProvider>
           <LanguageProvider>
             <WelcomeLandingSplash />
             <Navbar />
-            <div className="flex-1">{children}</div>
+            <div className="flex-1 w-full min-w-0 overflow-x-clip">{children}</div>
             <VoiceOrbLoader />
             <CookieBanner />
             <AnalyticsLoader />

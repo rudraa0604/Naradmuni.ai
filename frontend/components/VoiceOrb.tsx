@@ -642,7 +642,7 @@ export function VoiceOrb() {
       {(state !== "off" || reply || caption) && (
         <div
           aria-live="polite"
-          className="fixed bottom-36 right-4 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-emerald-200/80 bg-white/92 p-4 text-slate-900 shadow-[0_20px_50px_-12px_rgba(6,78,59,0.25)] backdrop-blur-xl md:bottom-24"
+          className="fixed bottom-[132px] left-3 right-3 z-40 sm:left-auto sm:right-4 sm:w-[340px] rounded-2xl border border-emerald-200/80 bg-white/95 p-3.5 sm:p-4 text-slate-900 shadow-[0_20px_50px_-12px_rgba(6,78,59,0.25)] backdrop-blur-xl md:bottom-24"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
@@ -731,8 +731,8 @@ export function VoiceOrb() {
         </div>
       )}
 
-      {/* Floating Voice Orb + 1-Tap Ask Direct button */}
-      <div className="fixed bottom-16 right-4 z-40 flex items-center gap-2 md:bottom-6">
+      {/* Floating Voice Orb + 1-Tap Ask Direct button (kept clear above 56px mobile bottom bar) */}
+      <div className="fixed bottom-[72px] right-3 z-40 flex items-center gap-2 md:bottom-6 md:right-4">
         {state === "off" && (
           <button
             type="button"
@@ -758,12 +758,12 @@ export function VoiceOrb() {
               ? 'Mic OFF — Tap and say "Hello Narad"'
               : "Mic ON — Tap to stop listening"
           }
-          className={`flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-xl transition ${orbColor}`}
+          className={`flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-full border-2 shadow-xl transition ${orbColor}`}
         >
           {state === "off" ? (
-            <MicOff className="h-6 w-6" aria-hidden="true" />
+            <MicOff className="h-5 w-5 md:h-6 md:w-6" aria-hidden="true" />
           ) : (
-            <Mic className="h-6 w-6" aria-hidden="true" />
+            <Mic className="h-5 w-5 md:h-6 md:w-6" aria-hidden="true" />
           )}
         </button>
       </div>

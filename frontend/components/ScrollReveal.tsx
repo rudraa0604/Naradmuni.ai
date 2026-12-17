@@ -45,18 +45,18 @@ export function ScrollReveal({
 
   const hiddenTransform =
     direction === "left"
-      ? "-translate-x-6"
+      ? "translate-y-4 sm:translate-y-0 sm:-translate-x-5"
       : direction === "right"
-      ? "translate-x-6"
+      ? "translate-y-4 sm:translate-y-0 sm:translate-x-5"
       : direction === "scale"
       ? "scale-95 translate-y-3"
-      : "translate-y-7";
+      : "translate-y-6";
 
   return (
     <div
       ref={ref}
       style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-700 ease-out will-change-transform ${
+      className={`min-w-0 transition-all duration-700 ease-out will-change-transform ${
         visible ? "translate-x-0 translate-y-0 scale-100 opacity-100" : `${hiddenTransform} opacity-0`
       } ${className}`}
     >

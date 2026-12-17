@@ -11,8 +11,8 @@ export function Footer() {
   const isHi = lang === "hi";
 
   return (
-    <footer className="relative mt-10 sm:mt-12 border-t border-emerald-900/10 bg-white/85 pb-20 pt-6 sm:pt-8 backdrop-blur-xl md:pb-8">
-      <div className="mx-auto max-w-[1280px] px-3 sm:px-4 space-y-6">
+    <footer className="relative mt-10 sm:mt-12 w-full overflow-x-clip border-t border-emerald-900/10 bg-white/85 pb-28 pt-6 sm:pt-8 backdrop-blur-xl md:pb-8">
+      <div className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 space-y-6">
         {/* Angel One-Style Dark Market Risk Disclosure Banner */}
         <section
           aria-label={isHi ? "बाज़ार जोखिम अस्वीकरण" : "Market Risk Disclosure"}
@@ -33,7 +33,7 @@ export function Footer() {
           </div>
         </section>
 
-        <div className="grid gap-6 md:grid-cols-[180px_1fr] md:items-center">
+        <div className="grid gap-6 md:grid-cols-[180px_1fr] md:items-center [&>*]:min-w-0">
           {/* Second Naradmuni AI Card Logo placed cleanly on the footer side */}
           <div className="flex justify-center md:justify-start">
             <div className="group relative overflow-hidden rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50 via-white to-emerald-50 p-1 shadow-sm">
@@ -72,8 +72,8 @@ export function Footer() {
               advisor. Data sourced from Yahoo Finance, NSE snapshots, and Google News RSS.
             </p>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 pt-3.5 text-xs">
-              <div className="flex flex-wrap items-center gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 border-t border-slate-200/80 pt-3.5 text-xs">
+              <div className="flex flex-wrap items-center gap-3.5 sm:gap-5">
                 <Link href="/privacy" className="font-semibold text-emerald-700 hover:underline">
                   Privacy Policy
                 </Link>

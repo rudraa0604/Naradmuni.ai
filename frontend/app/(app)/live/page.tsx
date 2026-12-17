@@ -119,7 +119,7 @@ export default function LiveMarketPage() {
   const items = lists[activeTab] || [];
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-4 py-6">
+    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 py-5 sm:py-6">
       {/* Status strip */}
       <section
         aria-label="Market Status"

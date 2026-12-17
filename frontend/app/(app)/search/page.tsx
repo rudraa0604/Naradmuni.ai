@@ -177,7 +177,7 @@ function SearchPageInner() {
   const pctInfo = formatSignedPct(data?.overview.change_pct);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-4 py-6">
+    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 py-5 sm:py-6">
       <div className="print:hidden">
       <div className="space-y-3">
         <SearchBox initialQuery={symbol} onSelectSymbol={handleSelectSymbol} />

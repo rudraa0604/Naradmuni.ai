@@ -17,7 +17,7 @@ export function AboutDeveloperSection() {
       className="mt-10 sm:mt-12 scroll-mt-28"
     >
       <div className="glass-panel rounded-2xl sm:rounded-3xl p-4 sm:p-7">
-        <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+        <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center [&>*]:min-w-0">
           {/* About Naradmuni */}
           <ScrollReveal direction="left">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -113,7 +113,7 @@ export function AboutDeveloperSection() {
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2 border-t border-slate-200/80 pt-3.5 text-xs">
                 <a
                   href="mailto:rudraa0604@gmail.com"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-2 font-semibold text-emerald-700 transition hover:border-emerald-700"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-2 font-semibold text-emerald-700 transition hover:border-emerald-700 break-all sm:break-normal"
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>rudraa0604@gmail.com</span>

@@ -189,7 +189,7 @@ export function LandingInteractiveSlides() {
   const [activeTab, setActiveTab] = useState<ResearchTab>("search-report");
 
   return (
-    <div className="space-y-10 sm:space-y-12">
+    <div className="space-y-8 sm:space-y-12 min-w-0 [&>*]:min-w-0">
       {/* HIGHLIGHTED BOOK SECTION FIRST: Narad Granth Stock Market Book */}
       <ScrollReveal>
         <Link
@@ -240,7 +240,7 @@ export function LandingInteractiveSlides() {
           </div>
         </ScrollReveal>
 
-        <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
           {ALL_TABS_CARDS.map((item, idx) => {
             const Icon = item.icon;
             return (
@@ -406,7 +406,7 @@ export function LandingInteractiveSlides() {
                   <p className="text-xs font-bold text-slate-600">
                     TCS.NS vs INFY.NS
                   </p>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4">
                       <span className="text-xs font-bold text-emerald-700">TCS.NS</span>
                       <p className="tabular-nums mt-1 text-2xl font-bold text-slate-900">72/100</p>
@@ -501,7 +501,7 @@ export function LandingInteractiveSlides() {
             </ScrollReveal>
 
             <ScrollReveal direction="right" delayMs={100}>
-              <div className="grid gap-3 grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {SCANNER_TILES.map((tile) => (
                   <Link
                     href="/live"
