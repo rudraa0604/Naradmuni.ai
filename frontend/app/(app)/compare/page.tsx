@@ -40,13 +40,13 @@ function CompareInner() {
   }, [symA, symB, runCompare]);
 
   return (
-    <main className="mx-auto max-w-[1280px] px-4 py-6">
+    <main className="mx-auto w-full max-w-[1280px] overflow-x-clip px-3 sm:px-4 py-5 sm:py-6">
       <h1 className="text-2xl font-bold text-[#0F172A]">Compare Two Indian Shares</h1>
       <p className="mt-1 text-xs text-[#475569]">
         Side-by-side scores, technicals, fundamentals, and test-period backtests.
       </p>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
         <div>
           <p className="mb-1.5 text-xs font-semibold text-[#475569]">Share A</p>
           <SearchBox initialQuery={symA} onSelectSymbol={(s) => setSymA(s)} />
@@ -86,7 +86,7 @@ function CompareInner() {
             </ul>
           </section>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
             {[data.stock_a, data.stock_b].map((st) => {
               const pct = formatSignedPct(st.overview.change_pct);
               const isStronger = data.stronger_symbol === st.symbol;

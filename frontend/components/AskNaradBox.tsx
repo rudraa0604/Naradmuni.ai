@@ -54,7 +54,7 @@ export function AskNaradBox({ symbol, simpleMode, lang }: AskNaradBoxProps) {
   return (
     <section
       aria-label="Ask Naradmuni follow-up questions"
-      className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-5"
+      className="w-full max-w-full overflow-hidden rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-4 sm:p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-[#0F172A]">
@@ -117,12 +117,12 @@ export function AskNaradBox({ symbol, simpleMode, lang }: AskNaradBoxProps) {
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask about risks, P/E, support, or trend..."
           aria-label="Ask a follow-up question about this share"
-          className="h-11 flex-1 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-3.5 text-sm text-[#0F172A] placeholder-[#475569]"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-3 sm:px-3.5 text-sm text-[#0F172A] placeholder-[#475569]"
         />
         <button
           type="submit"
           disabled={asking || question.trim().length < 2}
-          className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#047857] px-4 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-40"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#047857] px-3.5 sm:px-4 text-sm font-semibold text-white hover:bg-[#065F46] disabled:opacity-40"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           {asking ? "..." : "Ask"}

@@ -251,7 +251,7 @@ function ChartsInner() {
   const pct = formatSignedPct(data?.overview.change_pct);
 
   return (
-    <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-3 py-3 lg:min-h-[calc(100vh-4.5rem)]">
+    <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 overflow-x-clip px-3 py-3 lg:min-h-[calc(100vh-4.5rem)]">
       {/* Compact Static Pro Control Strip */}
       <section className="glass-panel shrink-0 rounded-2xl px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">

@@ -146,7 +146,7 @@ export default function NaradGranthPage() {
   const progressPct = Math.round((readIds.length / GRANTH_CHAPTERS.length) * 100);
 
   return (
-    <main className="mx-auto w-full max-w-[1320px] px-3 sm:px-4 py-5 sm:py-7">
+    <main className="mx-auto w-full max-w-[1320px] overflow-x-clip px-3 sm:px-4 py-5 sm:py-7">
       {/* Granth Header Banner with Custom Open-Book Narad Emblem */}
       <section className="glass-panel rounded-2xl sm:rounded-3xl p-4 sm:p-6 print:hidden">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
@@ -215,7 +215,7 @@ export default function NaradGranthPage() {
       </section>
 
       {/* Main Two-Column Book Layout: Chapter Sidebar + A4 Sheet */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[310px_1fr] lg:items-start">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[310px_1fr] lg:items-start [&>*]:min-w-0">
         {/* Left Chapter Table of Contents + Search */}
         <aside className="glass-panel rounded-2xl p-4 lg:sticky lg:top-20 print:hidden">
           <div className="relative">

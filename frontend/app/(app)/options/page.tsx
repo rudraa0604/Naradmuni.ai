@@ -166,7 +166,7 @@ function OptionsPageInner() {
   const pct = formatSignedPct(data?.overview.change_pct);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 py-5 sm:py-6">
+    <main className="mx-auto w-full max-w-[1280px] overflow-x-clip px-3 sm:px-4 py-5 sm:py-6">
       <div className="print:hidden">
       {/* Options Universe Selector Bar (Indices + Searchable NSE F&O Stocks) */}
       <section
@@ -295,9 +295,9 @@ function OptionsPageInner() {
       )}
 
       {!loading && data && (
-        <div className="mt-6 grid gap-6 md:grid-cols-12">
+        <div className="mt-6 grid gap-5 sm:gap-6 md:grid-cols-12 [&>*]:min-w-0">
           {/* Right Sticky Live Setup Hint Column */}
-          <div className="order-1 md:order-2 md:col-span-5 lg:col-span-4">
+          <div className="min-w-0 order-1 md:order-2 md:col-span-5 lg:col-span-4">
             <div className="md:sticky md:top-20 md:max-h-[calc(100vh-5.5rem)] md:overflow-y-auto md:pr-1 space-y-4">
               <section
                 aria-label="Live Intraday Setup Hint"

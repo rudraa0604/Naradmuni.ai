@@ -50,7 +50,7 @@ export function TechnicalsGrid({ technicals }: TechnicalsGridProps) {
   return (
     <section
       aria-label="Technical Indicators"
-      className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-5"
+      className="w-full max-w-full overflow-hidden rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-[#0F172A]">Technical Analysis</h2>

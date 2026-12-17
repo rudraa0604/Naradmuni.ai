@@ -581,7 +581,7 @@ export function StockChart({
   return (
     <section
       aria-label={`${symbol} Price Chart`}
-      className={`rounded-2xl border backdrop-blur-md shadow-sm p-3.5 sm:p-4 transition-colors duration-300 ${
+      className={`w-full max-w-full overflow-hidden rounded-2xl border backdrop-blur-md shadow-sm p-3.5 sm:p-4 transition-colors duration-300 ${
         chartIsDark ? "chart-force-dark" : "chart-force-light"
       }`}
     >
@@ -867,7 +867,7 @@ export function StockChart({
               openExpandedChart();
             }
           }}
-          className={`mt-2.5 w-full rounded-xl border ${
+          className={`mt-2.5 w-full max-w-full overflow-hidden rounded-xl border ${
             chartLocked ? "border-emerald-400 ring-2 ring-emerald-200/70" : "border-[#DCE5EF]"
           } ${allowExpand ? "cursor-zoom-in" : ""}`}
           aria-label={`Interactive candlestick chart for ${symbol}`}

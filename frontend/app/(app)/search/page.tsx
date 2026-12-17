@@ -177,7 +177,7 @@ function SearchPageInner() {
   const pctInfo = formatSignedPct(data?.overview.change_pct);
 
   return (
-    <main className="mx-auto w-full max-w-[1280px] px-3 sm:px-4 py-5 sm:py-6">
+    <main className="mx-auto w-full max-w-[1280px] overflow-x-clip px-3 sm:px-4 py-5 sm:py-6">
       <div className="print:hidden">
       <div className="space-y-3">
         <SearchBox initialQuery={symbol} onSelectSymbol={handleSelectSymbol} />
@@ -246,19 +246,19 @@ function SearchPageInner() {
       )}
 
       {!loading && data && (
-        <div className="mt-6 grid gap-6 md:grid-cols-12">
+        <div className="mt-6 grid gap-5 sm:gap-6 md:grid-cols-12 [&>*]:min-w-0">
           {/* Verdict/Rating card right column on tablet/desktop (sticky & internally scrollable), top on mobile */}
-          <div className="order-1 md:order-2 md:col-span-5 lg:col-span-4">
+          <div className="min-w-0 order-1 md:order-2 md:col-span-5 lg:col-span-4">
             <div className="md:sticky md:top-20 md:max-h-[calc(100vh-5.5rem)] md:overflow-y-auto md:pr-1">
               <VerdictCard analysis={data} lang={lang} />
             </div>
           </div>
 
-          <div className="order-2 space-y-6 md:order-1 md:col-span-7 lg:col-span-8">
+          <div className="min-w-0 order-2 space-y-5 sm:space-y-6 md:order-1 md:col-span-7 lg:col-span-8">
             {/* Header card */}
             <section
               aria-label="Share Overview"
-              className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-5"
+              className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
