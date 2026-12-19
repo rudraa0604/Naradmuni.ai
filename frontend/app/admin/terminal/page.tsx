@@ -57,6 +57,7 @@ export default function AdminTerminalPage() {
   const [providers, setProviders] = useState<ProviderAdminItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [authBlocked, setAuthBlocked] = useState<"401" | "403" | null>(null);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -80,7 +81,16 @@ export default function AdminTerminalPage() {
       }
       if (fRes.status === 403) {
         setAuthBlocked("403");
-        setError("This account does not have admin access yet. Sign in with an admin account or promote this account using `python -m app.scripts.make_admin <email>`.");
+        try {
+          const meRes = await fetch(`${API_BASE}/auth/me`, { credentials: "include" });
+          if (meRes.ok) {
+            const meData = await meRes.json();
+            setSignedInEmail(String(meData.email || ""));
+          }
+        } catch {
+          // ignore
+        }
+        setError("This account does not have admin role in the active database yet.");
         return;
       }
       if (!fRes.ok || !uRes.ok || !lRes.ok) {
@@ -229,7 +239,17 @@ export default function AdminTerminalPage() {
         <div className="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm">
           <Shield className="mx-auto h-8 w-8 text-emerald-700" aria-hidden="true" />
           <h1 className="mt-3 text-xl font-bold text-[#0F172A]">Terminal Admin Console</h1>
+          {signedInEmail && authBlocked === "403" && (
+            <p className="mt-1.5 text-xs font-medium text-slate-600">
+              Signed in as: <strong className="text-slate-900">{signedInEmail}</strong> (role: <code>public</code>)
+            </p>
+          )}
           <p className="mt-2 text-sm text-[#DC2626]">{error}</p>
+          {authBlocked === "403" && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              API: <code>{API_BASE}</code>
+            </p>
+          )}
           <div className="mt-5 flex items-center justify-center gap-2">
             <Link
               href="/login"
