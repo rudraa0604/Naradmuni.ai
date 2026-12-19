@@ -183,3 +183,27 @@ def test_instrument_master_and_api_validation():
 
     bad_tf = client.get("/api/v1/terminal/data/candles?symbol=RELIANCE.NS&market=IN&timeframe=99x&range=1y")
     assert bad_tf.status_code == 422
+
+
+def test_categorized_instrument_catalog_endpoint():
+    resp = client.get("/api/v1/terminal/data/catalog")
+    assert resp.status_code == 200
+    cats = resp.json()["categories"]
+    ids = {c["id"] for c in cats}
+    assert {
+        "india_options",
+        "india_stocks",
+        "global_indices",
+        "global_stocks",
+        "commodities",
+        "forex",
+        "crypto",
+    }.issubset(ids)
+    # Gold & Silver present under commodities
+    comm = next(c for c in cats if c["id"] == "commodities")
+    comm_syms = {item["symbol"] for item in comm["items"]}
+    assert "GC=F" in comm_syms and "SI=F" in comm_syms
+    # Bank Nifty & Nifty 50 present under Indian Options & Indices
+    ind_opt = next(c for c in cats if c["id"] == "india_options")
+    opt_syms = {item["symbol"] for item in ind_opt["items"]}
+    assert "^NSEI" in opt_syms and "^NSEBANK" in opt_syms

@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   GitCommitHorizontal,
+  Globe,
   Layers,
   MessageSquare,
   Minus,
@@ -110,6 +111,8 @@ interface DrawingToolbarProps {
   onToggleHideAll: () => void;
   onUndo: () => void;
   onClearAll: () => void;
+  explorerOpen?: boolean;
+  onToggleExplorer?: () => void;
 }
 
 export function DrawingToolbar({
@@ -120,6 +123,8 @@ export function DrawingToolbar({
   onToggleHideAll,
   onUndo,
   onClearAll,
+  explorerOpen = false,
+  onToggleExplorer,
 }: DrawingToolbarProps) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [lastToolByGroup, setLastToolByGroup] = useState<Record<string, ActiveChartTool>>({
@@ -152,7 +157,7 @@ export function DrawingToolbar({
     <aside
       ref={rootRef}
       aria-label="Drawing toolbar"
-      className="relative z-30 flex shrink-0 flex-row items-center gap-1 border-b border-slate-800 bg-[#0F172A] px-2 py-1 sm:w-12 sm:flex-col sm:border-b-0 sm:border-r sm:px-0 sm:py-2"
+      className="relative z-30 flex shrink-0 flex-row items-center justify-between gap-0.5 border-b border-slate-800 bg-[#0F172A] px-1.5 py-1 sm:w-12 sm:flex-col sm:justify-start sm:gap-1 sm:border-b-0 sm:border-r sm:px-0 sm:py-2"
     >
       {TOOL_GROUPS.map((group) => {
         const currentGroupToolId = lastToolByGroup[group.id] || group.items[0].id;
@@ -176,7 +181,7 @@ export function DrawingToolbar({
               title={`${currentOption.label} (click for more ${group.title})`}
               aria-label={`${group.title} tool menu`}
               aria-expanded={isMenuOpen}
-              className={`group relative flex h-9 w-9 items-center justify-center rounded-lg transition ${
+              className={`group relative flex h-8 w-8 items-center justify-center rounded-lg transition sm:h-9 sm:w-9 ${
                 isGroupActive
                   ? "bg-[#F5B942]/20 text-[#F5B942] ring-1 ring-[#F5B942]/40"
                   : "text-slate-400 hover:bg-slate-800 hover:text-white"
@@ -260,6 +265,27 @@ export function DrawingToolbar({
       >
         <Trash2 className="h-4 w-4" aria-hidden="true" />
       </button>
+
+      {/* Markets & Options Explorer trigger placed in the space below the drawing tools */}
+      {onToggleExplorer && (
+        <div className="flex items-center sm:mt-auto sm:flex-col sm:gap-1 sm:pt-2">
+          <div className="mx-1 h-5 w-px bg-slate-800 sm:mx-0 sm:h-px sm:w-6" />
+          <button
+            type="button"
+            onClick={onToggleExplorer}
+            aria-pressed={explorerOpen}
+            title="Markets, Shares, Options & Global (Gold/Silver/Forex/Crypto)"
+            aria-label="Open Markets and Options Explorer"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition sm:h-9 sm:w-9 ${
+              explorerOpen
+                ? "border-[#F5B942]/70 bg-[#F5B942]/20 text-[#F5B942] shadow-md"
+                : "border-slate-700/80 bg-[#131C2E] text-slate-200 hover:border-[#F5B942]/50 hover:text-[#F5B942]"
+            }`}
+          >
+            <Globe className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

@@ -15,7 +15,7 @@ from app.models.user import User
 from app.terminal.core.audit import record_audit_log
 from app.terminal.core.flags import require_feature
 from app.terminal.core.origin import verify_admin_origin
-from app.terminal.data.instruments import search_instruments
+from app.terminal.data.instruments import get_instrument_catalog, search_instruments
 from app.terminal.data.models import MarketType, TerminalCandlesResponse, TerminalQuoteResponse
 from app.terminal.data.router import data_router
 
@@ -209,6 +209,15 @@ async def delete_drawing(
     db.delete(row)
     db.commit()
     return {"deleted": True, "id": drawing_id}
+
+
+@router.get("/catalog")
+@limiter.limit("60/minute")
+async def terminal_instrument_catalog(
+    request: Request,
+    _user: User | None = Depends(require_feature("chart_basic")),
+) -> dict[str, Any]:
+    return {"categories": get_instrument_catalog()}
 
 
 @router.get("/symbols")

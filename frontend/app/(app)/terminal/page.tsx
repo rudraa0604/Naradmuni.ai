@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { DrawingToolbar, type ActiveChartTool } from "@/components/terminal/chart/DrawingToolbar";
+import { MarketsExplorer, type ExplorerInstrument } from "@/components/terminal/MarketsExplorer";
 
 import { ServerWakingBanner } from "@/components/terminal/ServerWakingBanner";
 import {
@@ -123,6 +124,7 @@ export default function TerminalPage() {
   const resizingPanelRef = useRef(false);
   const [activeTool, setActiveTool] = useState<ActiveChartTool>("cursor");
   const [drawingsHidden, setDrawingsHidden] = useState(false);
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const [role, setRole] = useState<string>("anonymous");
 
   const [candles, setCandles] = useState<TerminalCandleDTO[]>([]);
@@ -544,6 +546,16 @@ export default function TerminalPage() {
     if (!nextTFs.includes(timeframe)) setTimeframe("1d");
   };
 
+  const handleSelectFromExplorer = (item: ExplorerInstrument) => {
+    setMarket(item.market);
+    setSymbol(item.symbol);
+    setSearchInput(item.symbol);
+    setCompareSymbol(null);
+    setCompareInput("");
+    const nextTFs = getSupportedTimeframes(item.market);
+    if (!nextTFs.includes(timeframe)) setTimeframe("1d");
+  };
+
   const badgeStyle =
     badgeState === "LIVE"
       ? "border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]"
@@ -789,6 +801,16 @@ export default function TerminalPage() {
           onToggleHideAll={() => setDrawingsHidden((v) => !v)}
           onUndo={() => void handleUndoDrawing()}
           onClearAll={() => void handleClearDrawings()}
+          explorerOpen={explorerOpen}
+          onToggleExplorer={() => setExplorerOpen((v) => !v)}
+        />
+
+        {/* TradingView-style categorized Markets & Options Explorer drawer */}
+        <MarketsExplorer
+          open={explorerOpen}
+          activeSymbol={symbol}
+          onSelectInstrument={handleSelectFromExplorer}
+          onClose={() => setExplorerOpen(false)}
         />
 
         {/* Center chart filling 100% remaining viewport */}
