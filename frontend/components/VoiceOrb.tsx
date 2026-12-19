@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mic, MicOff, Send, Settings, Sparkles, Trash2, Volume2, X } from "lucide-react";
+import { GripVertical, Mic, MicOff, Send, Settings, Sparkles, Trash2, Volume2, X } from "lucide-react";
 
 import {
   deleteVoiceProfile,
@@ -146,17 +146,110 @@ export function VoiceOrb() {
       });
   }, []);
 
+  const orbContainerRef = useRef<HTMLDivElement | null>(null);
+  const [orbPos, setOrbPos] = useState<{ left: number; top: number } | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+  }>({ active: false, moved: false, startX: 0, startY: 0, origLeft: 0, origTop: 0 });
+  const suppressClickRef = useRef(false);
+
+  const clampOrbPos = useCallback((left: number, top: number) => {
+    const el = orbContainerRef.current;
+    const w = el?.offsetWidth || 160;
+    const h = el?.offsetHeight || 56;
+    const maxL = Math.max(8, window.innerWidth - w - 8);
+    const maxT = Math.max(8, window.innerHeight - h - 8);
+    return {
+      left: Math.round(Math.max(8, Math.min(maxL, left))),
+      top: Math.round(Math.max(8, Math.min(maxT, top))),
+    };
+  }, []);
+
   useEffect(() => {
     const id = setTimeout(() => {
       setSpeechSupported(Boolean(getSpeechRecognitionCtor()));
       refreshVoiceStatus();
+      try {
+        const raw = window.localStorage.getItem("narad_voice_orb_pos");
+        if (raw) {
+          const parsed = JSON.parse(raw) as { left?: number; top?: number };
+          if (typeof parsed.left === "number" && typeof parsed.top === "number") {
+            setOrbPos(clampOrbPos(parsed.left, parsed.top));
+          }
+        }
+      } catch {
+        // ignore invalid saved position
+      }
     }, 0);
+    const onResize = () => {
+      setOrbPos((prev) => (prev ? clampOrbPos(prev.left, prev.top) : prev));
+    };
     window.addEventListener("narad:voice-updated", refreshVoiceStatus);
+    window.addEventListener("resize", onResize);
     return () => {
       clearTimeout(id);
       window.removeEventListener("narad:voice-updated", refreshVoiceStatus);
+      window.removeEventListener("resize", onResize);
     };
-  }, [refreshVoiceStatus]);
+  }, [refreshVoiceStatus, clampOrbPos]);
+
+  const handleOrbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const el = orbContainerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+    };
+    suppressClickRef.current = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const ds = dragStateRef.current;
+      if (!ds.active) return;
+      const dx = ev.clientX - ds.startX;
+      const dy = ev.clientY - ds.startY;
+      if (Math.hypot(dx, dy) > 6) {
+        ds.moved = true;
+        suppressClickRef.current = true;
+      }
+      if (ds.moved) {
+        setOrbPos(clampOrbPos(ds.origLeft + dx, ds.origTop + dy));
+      }
+    };
+    const onUp = () => {
+      const ds = dragStateRef.current;
+      ds.active = false;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (ds.moved) {
+        setOrbPos((curr) => {
+          if (curr) {
+            try {
+              window.localStorage.setItem("narad_voice_orb_pos", JSON.stringify(curr));
+            } catch {
+              // ignore
+            }
+          }
+          return curr;
+        });
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 120);
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const clearWakeTimer = useCallback(() => {
     if (wakeTimerRef.current) {
@@ -856,12 +949,38 @@ export function VoiceOrb() {
         </div>
       )}
 
-      {/* Floating Voice Orb + 1-Tap Ask Direct button (kept clear above 56px mobile bottom bar) */}
-      <div className="fixed bottom-[72px] right-3 z-40 flex items-center gap-2 md:bottom-6 md:right-4">
+      {/* Movable / Draggable Floating Voice Orb + 1-Tap Ask Direct button */}
+      <div
+        ref={orbContainerRef}
+        onPointerDown={handleOrbPointerDown}
+        style={orbPos ? { left: orbPos.left, top: orbPos.top, touchAction: "none" } : { touchAction: "none" }}
+        className={`fixed z-40 flex items-center gap-1.5 select-none ${
+          orbPos ? "" : "bottom-[72px] right-3 md:bottom-6 md:right-4"
+        }`}
+      >
+        <button
+          type="button"
+          onDoubleClick={() => {
+            setOrbPos(null);
+            try {
+              window.localStorage.removeItem("narad_voice_orb_pos");
+            } catch {
+              // ignore
+            }
+          }}
+          title="Drag to move Voice Assistant anywhere · Double-click to reset"
+          aria-label="Drag handle to move Voice Assistant"
+          className="flex h-8 w-6 cursor-grab items-center justify-center rounded-full border border-emerald-200/80 bg-white/85 text-slate-500 shadow-md backdrop-blur-md active:cursor-grabbing hover:text-emerald-700"
+        >
+          <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
         {state === "off" && (
           <button
             type="button"
-            onClick={() => void handleCommandFlow("", true)}
+            onClick={() => {
+              if (suppressClickRef.current) return;
+              void handleCommandFlow("", true);
+            }}
             className="hidden h-10 items-center gap-1.5 rounded-full border border-emerald-200/90 bg-white/85 px-3.5 text-xs font-semibold text-emerald-900 shadow-lg backdrop-blur-md transition hover:border-amber-400 hover:bg-white sm:inline-flex"
             title="Speak directly without waiting for Hello Narad"
           >
@@ -871,7 +990,10 @@ export function VoiceOrb() {
         )}
         <button
           type="button"
-          onClick={toggleVoice}
+          onClick={() => {
+            if (suppressClickRef.current) return;
+            toggleVoice();
+          }}
           aria-pressed={state !== "off"}
           aria-label={
             state === "off"
@@ -880,8 +1002,8 @@ export function VoiceOrb() {
           }
           title={
             state === "off"
-              ? 'Mic OFF — Tap and say "Hello Narad"'
-              : "Mic ON — Tap to stop listening"
+              ? 'Mic OFF — Tap and say "Hello Narad" (Drag to move)'
+              : "Mic ON — Tap to stop listening (Drag to move)"
           }
           className={`flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-full border-2 shadow-xl transition ${orbColor}`}
         >

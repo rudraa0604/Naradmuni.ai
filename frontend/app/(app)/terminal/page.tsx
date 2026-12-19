@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -140,6 +140,8 @@ export default function TerminalPage() {
   const [bottomTab, setBottomTab] = useState<(typeof BOTTOM_TABS)[number]["id"]>("scanner");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false); // Starts collapsed on mobile; auto-opened on desktop below
+  const [panelWidth, setPanelWidth] = useState<number>(320);
+  const resizingPanelRef = useRef(false);
   const [activeTool, setActiveTool] = useState<string>("cursor");
   const [role, setRole] = useState<string>("anonymous");
 
@@ -174,12 +176,47 @@ export default function TerminalPage() {
 
   const supportedTFs = getSupportedTimeframes(market);
 
-  // Open right Intelligence panel automatically on wide desktop screens only
+  // Open right Intelligence panel automatically on wide desktop screens only & restore saved width
   useEffect(() => {
-    if (typeof window === "undefined" || window.innerWidth < 1024) return;
-    const t = setTimeout(() => setPanelOpen(true), 0);
+    const t = setTimeout(() => {
+      if (typeof window !== "undefined") {
+        const savedW = Number(window.localStorage.getItem("narad_terminal_panel_w") || "0");
+        if (savedW >= 240 && savedW <= 560) setPanelWidth(savedW);
+        if (window.innerWidth >= 1024) setPanelOpen(true);
+      }
+    }, 0);
     return () => clearTimeout(t);
   }, []);
+
+  const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    resizingPanelRef.current = true;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: PointerEvent) => {
+      if (!resizingPanelRef.current) return;
+      const next = Math.round(Math.max(240, Math.min(560, window.innerWidth - ev.clientX)));
+      setPanelWidth(next);
+    };
+    const onUp = () => {
+      resizingPanelRef.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setPanelWidth((w) => {
+        try {
+          window.localStorage.setItem("narad_terminal_panel_w", String(w));
+        } catch {
+          // ignore
+        }
+        return w;
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const { liveCandle, receivingTicks, wsFailed } = useBinanceLiveKline({
     enabled: market === "CRYPTO",
@@ -457,6 +494,18 @@ export default function TerminalPage() {
     }
   };
 
+  const handleUndoDrawing = async () => {
+    const last = drawings[drawings.length - 1];
+    if (!last) return;
+    setDrawings((prev) => prev.slice(0, -1));
+    if (role !== "anonymous" && typeof last.id === "number") {
+      fetch(`${API_BASE}/terminal/data/drawings/${last.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      }).catch(() => {});
+    }
+  };
+
   const handleClearDrawings = async () => {
     const toDelete = drawings.filter((d) => typeof d.id === "number");
     setDrawings([]);
@@ -716,11 +765,11 @@ export default function TerminalPage() {
       )}
 
       {/* Main full-viewport workspace */}
-      <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        {/* Left drawing toolbar */}
+      <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden sm:flex-row">
+        {/* Drawing toolbar (vertical left rail on desktop/tablet, compact horizontal strip on mobile) */}
         <aside
           aria-label="Drawing tools"
-          className="no-scrollbar hidden w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-800 bg-[#0F172A] py-1.5 sm:flex"
+          className="no-scrollbar flex shrink-0 flex-row items-center gap-1 overflow-x-auto border-b border-slate-800 bg-[#0F172A] px-2 py-1 sm:w-11 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0 sm:py-1.5"
         >
           {TOOL_BUTTONS.map(({ id, label, icon: Icon }) => (
             <button
@@ -754,6 +803,7 @@ export default function TerminalPage() {
               activeTool={activeTool}
               drawings={drawings}
               onAddDrawing={(d) => void handleAddDrawing(d)}
+              onUndoDrawing={() => void handleUndoDrawing()}
               onClearDrawings={() => void handleClearDrawings()}
               indicatorOverlays={mainOverlays}
               loading={loading}
@@ -775,31 +825,56 @@ export default function TerminalPage() {
           )}
         </section>
 
-        {/* Right Intelligence panel (docked on desktop, slide-over drawer on mobile) */}
+        {/* Right Intelligence panel (resizable docked on desktop, slide-over drawer on mobile) */}
         {panelOpen && (
-          <aside
-            aria-label="Narad Muni Intelligence"
-            className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[330px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:w-[310px] lg:shadow-none"
-          >
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
-              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-200">
-                Narad Muni Intelligence
-              </h2>
-              <button
-                type="button"
-                onClick={() => setPanelOpen(false)}
-                aria-label="Close Intelligence panel"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          <>
+            {/* Drag-to-resize handle on desktop */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize Intelligence panel (double-click to reset)"
+              title="Drag to resize · Double-click to reset"
+              onPointerDown={handleResizeStart}
+              onDoubleClick={() => {
+                setPanelWidth(320);
+                try {
+                  window.localStorage.setItem("narad_terminal_panel_w", "320");
+                } catch {
+                  // ignore
+                }
+              }}
+              className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-slate-800/80 transition hover:bg-[#F5B942]/70 active:bg-[#F5B942] lg:flex"
+            >
+              <span className="h-10 w-0.5 rounded-full bg-slate-500 group-hover:bg-[#0B1220]" />
             </div>
-            <div className="flex-1 space-y-3 overflow-y-auto p-3">
-              <IntelligencePanel report={intelligenceReport} alerts={alerts} learnItems={learnItems} />
-              <PatternsSummary data={patternData} />
-              <p className="text-[10px] leading-relaxed text-slate-500">{DISCLAIMER}</p>
-            </div>
-          </aside>
+            <aside
+              aria-label="Narad Muni Intelligence"
+              style={{ "--panel-w": `${panelWidth}px` } as React.CSSProperties}
+              className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[360px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:w-[var(--panel-w)] lg:shadow-none"
+            >
+              <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
+                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-200">
+                  Narad Muni Intelligence
+                </h2>
+                <div className="flex items-center gap-1">
+                  <span className="hidden text-[10px] text-slate-500 lg:inline tabular-nums">{panelWidth}px</span>
+                  <button
+                    type="button"
+                    onClick={() => setPanelOpen(false)}
+                    aria-label="Close Intelligence panel"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 space-y-3 overflow-y-auto p-3">
+                <IntelligencePanel report={intelligenceReport} alerts={alerts} learnItems={learnItems} />
+                <PatternsSummary data={patternData} />
+                <p className="text-[10px] leading-relaxed text-slate-500">{DISCLAIMER}</p>
+              </div>
+            </aside>
+          </>
         )}
       </div>
 
