@@ -263,11 +263,20 @@ class ExistingMarketDataAdapter(BaseMarketAdapter):
         asset_cls = _infer_asset_class(resolved, market)
         out: list[TerminalCandle] = []
         for b in bars:
-            ts = str(b.time)
-            if "T" not in ts:
-                ts = f"{ts}T00:00:00+00:00"
-            elif "+" not in ts and not ts.endswith("Z"):
-                ts = f"{ts}+00:00"
+            raw_ts = str(b.time).strip()
+            # market_data.py returns IST intraday bars as "YYYY-MM-DD HH:MM" and daily bars as "YYYY-MM-DD"
+            if " " in raw_ts and "T" not in raw_ts:
+                date_part, time_part = raw_ts.split(" ", 1)
+                if len(time_part) == 5:
+                    time_part = f"{time_part}:00"
+                ts_ist = datetime.fromisoformat(f"{date_part}T{time_part}+05:30")
+                ts = ts_ist.astimezone(timezone.utc).isoformat(timespec="seconds")
+            elif "T" not in raw_ts:
+                ts = f"{raw_ts}T00:00:00+00:00"
+            elif "+" not in raw_ts and not raw_ts.endswith("Z"):
+                ts = f"{raw_ts}+00:00"
+            else:
+                ts = raw_ts
             out.append(
                 TerminalCandle(
                     symbol=symbol.upper(),

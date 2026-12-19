@@ -546,8 +546,24 @@ export default function TerminalPage() {
     if (!nextTFs.includes(timeframe)) setTimeframe("1d");
   };
 
+  // Also allow quick typing -> clicking "Load" or pressing Enter cleanly resolves NIFTY/BANKNIFTY
+  const commitSearchSymbol = (raw: string, nextMarket?: TerminalMarket) => {
+    const clean = raw.trim().toUpperCase();
+    if (!clean) return;
+    if (nextMarket && nextMarket !== market) {
+      setMarket(nextMarket);
+      const nextTFs = getSupportedTimeframes(nextMarket);
+      if (!nextTFs.includes(timeframe)) setTimeframe("1d");
+    }
+    setError(null);
+    setSymbol(clean);
+    setSearchInput(clean);
+    setShowSuggestions(false);
+  };
+
   const handleSelectFromExplorer = (item: ExplorerInstrument) => {
     setMarket(item.market);
+    setError(null);
     setSymbol(item.symbol);
     setSearchInput(item.symbol);
     setCompareSymbol(null);
@@ -556,6 +572,7 @@ export default function TerminalPage() {
     if (!nextTFs.includes(timeframe)) setTimeframe("1d");
   };
 
+  // Update search handler on form submit
   const badgeStyle =
     badgeState === "LIVE"
       ? "border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]"
@@ -588,11 +605,7 @@ export default function TerminalPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const clean = searchInput.trim().toUpperCase();
-                if (clean) {
-                  setSymbol(clean);
-                  setShowSuggestions(false);
-                }
+                commitSearchSymbol(searchInput);
               }}
               className="flex h-9 items-center rounded-lg border border-slate-700 bg-[#131C2E] px-2.5"
             >
@@ -601,13 +614,13 @@ export default function TerminalPage() {
                 type="text"
                 value={searchInput}
                 onFocus={() => setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                 onChange={(e) => {
                   setSearchInput(e.target.value.toUpperCase());
                   setShowSuggestions(true);
                 }}
                 aria-label="Terminal symbol search"
-                placeholder="RELIANCE.NS"
+                placeholder="NIFTY, RELIANCE.NS..."
                 className="w-24 bg-transparent text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none sm:w-32"
               />
             </form>
@@ -617,10 +630,9 @@ export default function TerminalPage() {
                   <li key={`${s.market}-${s.symbol}`}>
                     <button
                       type="button"
-                      onMouseDown={() => {
-                        setSymbol(s.symbol);
-                        setSearchInput(s.symbol);
-                        setShowSuggestions(false);
+                      onMouseDown={(ev) => {
+                        ev.preventDefault();
+                        commitSearchSymbol(s.symbol, s.market);
                       }}
                       className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
                     >
@@ -890,8 +902,8 @@ export default function TerminalPage() {
                     className="h-5.5 w-5.5 shrink-0 rounded-full object-cover ring-1 ring-[#F5B942]/70"
                   />
                   <span className="flex items-baseline gap-1.5">
-                    <span className="text-[13px] font-bold text-[#F5B942]">नारदमुनि</span>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+                    <span className="text-[14px] font-bold tracking-normal text-[#F5B942]">नारद मुनी</span>
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-200">
                       Intelligence
                     </span>
                   </span>
