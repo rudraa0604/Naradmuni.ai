@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -428,34 +428,37 @@ export default function TerminalPage() {
     );
   };
 
-  const mainOverlays: OverlaySeriesInput[] = [];
-  const separatePanes: { id: string; title: string; lines: { key: string; color: string; points: { timestamp: string; value: number }[] }[] }[] = [];
-  const PALETTE = ["#F5B942", "#60A5FA", "#34D399", "#F472B6", "#A78BFA", "#38BDF8"];
-  for (const [id, res] of Object.entries(indicatorResults)) {
-    if (!res?.available || !res.lines) continue;
-    const entries = Object.entries(res.lines);
-    if (res.pane === "main") {
-      entries.forEach(([lineKey, pts], idx) => {
-        mainOverlays.push({
-          id: `${id}-${lineKey}`,
-          label: `${id.toUpperCase()}:${lineKey}`,
-          color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
-          pane: "main",
-          points: pts,
+  const { mainOverlays, separatePanes } = useMemo(() => {
+    const main: OverlaySeriesInput[] = [];
+    const sep: { id: string; title: string; lines: { key: string; color: string; points: { timestamp: string; value: number }[] }[] }[] = [];
+    const PALETTE = ["#F5B942", "#60A5FA", "#34D399", "#F472B6", "#A78BFA", "#38BDF8"];
+    for (const [id, res] of Object.entries(indicatorResults)) {
+      if (!res?.available || !res.lines) continue;
+      const entries = Object.entries(res.lines);
+      if (res.pane === "main") {
+        entries.forEach(([lineKey, pts], idx) => {
+          main.push({
+            id: `${id}-${lineKey}`,
+            label: `${id.toUpperCase()}:${lineKey}`,
+            color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
+            pane: "main",
+            points: pts,
+          });
         });
-      });
-    } else if (res.pane === "separate") {
-      separatePanes.push({
-        id,
-        title: res.name || id.toUpperCase(),
-        lines: entries.map(([lineKey, pts], idx) => ({
-          key: lineKey,
-          color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
-          points: pts,
-        })),
-      });
+      } else if (res.pane === "separate") {
+        sep.push({
+          id,
+          title: res.name || id.toUpperCase(),
+          lines: entries.map(([lineKey, pts], idx) => ({
+            key: lineKey,
+            color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
+            points: pts,
+          })),
+        });
+      }
     }
-  }
+    return { mainOverlays: main, separatePanes: sep };
+  }, [indicatorResults]);
 
   const handleAddDrawing = async (d: DrawingItem) => {
     setDrawings((prev) => [...prev, d]);

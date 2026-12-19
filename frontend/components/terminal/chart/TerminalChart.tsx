@@ -114,6 +114,25 @@ export function TerminalChart({
   const downColor = isDark ? "#F87171" : "#DC2626";
   const goldColor = "#F5B942";
 
+  const volHiddenRef = useRef(volHidden);
+  const autoYRef = useRef(autoY);
+  const hasFittedRef = useRef<string>("");
+
+  useEffect(() => {
+    volHiddenRef.current = volHidden;
+    if (volSeriesRef.current) {
+      volSeriesRef.current.applyOptions({ visible: !volHidden });
+    }
+  }, [volHidden]);
+
+  useEffect(() => {
+    autoYRef.current = autoY;
+    const chart = chartRef.current;
+    if (chart) {
+      chart.priceScale("right").applyOptions({ autoScale: autoY });
+    }
+  }, [autoY]);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -139,7 +158,7 @@ export function TerminalChart({
       rightPriceScale: {
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
         mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-        autoScale: true,
+        autoScale: autoYRef.current,
         scaleMargins: { top: 0.08, bottom: volRemoved ? 0.06 : 0.22 },
       },
       timeScale: {
@@ -208,7 +227,7 @@ export function TerminalChart({
       const volSeries = chart.addSeries(HistogramSeries, {
         priceFormat: { type: "volume" },
         priceScaleId: "vol",
-        visible: !volHidden,
+        visible: !volHiddenRef.current,
       });
       chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
       volSeries.setData(
@@ -254,7 +273,11 @@ export function TerminalChart({
       setTooltip({ time: tStr, open: d.open ?? closeVal, high: d.high ?? closeVal, low: d.low ?? closeVal, close: closeVal, volume: volumeByTime.get(tNum) ?? 0 });
     });
 
-    chart.timeScale().fitContent();
+    const fitKey = `${symbol}:${chartType}:${candles.length}`;
+    if (hasFittedRef.current !== fitKey) {
+      chart.timeScale().fitContent();
+      hasFittedRef.current = fitKey;
+    }
 
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
@@ -275,57 +298,54 @@ export function TerminalChart({
       mainSeriesRef.current = null;
       volSeriesRef.current = null;
     };
-  }, [displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved, volHidden]);
+  }, [symbol, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
 
-  // Apply Auto Y / Free Drag Y smoothly without rebuilding chart
-  useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart) return;
-    chart.priceScale("right").applyOptions({ autoScale: autoY });
-  }, [autoY]);
-
-  // Enable true TradingView-style vertical drag panning when user drags UP/DOWN with left click
+  // True TradingView-style 1:1 vertical drag panning using an immutable snapshot on pointerdown.
+  // Keeps the exact price span (to - from) constant so candles NEVER squash or explode!
   useEffect(() => {
     const area = chartAreaRef.current;
-    if (!area || activeTool !== "cursor" && activeTool !== "crosshair") return;
+    if (!area || (activeTool !== "cursor" && activeTool !== "crosshair")) return;
 
     let dragging = false;
-    let lastY = 0;
+    let startY = 0;
+    let snapFrom = 0;
+    let snapTo = 0;
+    let plotH = 320;
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || e.pointerType === "touch") return;
-      // Skip dragging over the right price axis (let lightweight-charts scale it natively)
       const rect = area.getBoundingClientRect();
-      if (e.clientX > rect.right - 68) return;
-      // Skip if user clicked an existing drawing handle/shape
+      // Leave right price axis (~72px) and bottom time axis (~30px) to native lightweight-charts scaling
+      if (e.clientX > rect.right - 72 || e.clientY > rect.bottom - 30) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-draw-idx]") || target?.closest("[data-handle-end]") || target?.closest("[data-vol-legend]")) return;
+
+      const chart = chartRef.current;
+      if (!chart) return;
+      const vr = chart.priceScale("right").getVisibleRange();
+      if (!vr || !Number.isFinite(vr.from) || !Number.isFinite(vr.to) || vr.to <= vr.from) return;
+
       dragging = true;
-      lastY = e.clientY;
+      startY = e.clientY;
+      snapFrom = vr.from;
+      snapTo = vr.to;
+      plotH = Math.max(120, area.clientHeight - 30);
     };
 
     const onMove = (e: PointerEvent) => {
       if (!dragging) return;
-      const dy = e.clientY - lastY;
-      if (Math.abs(dy) < 2) return;
-      lastY = e.clientY;
-
+      const totalDy = e.clientY - startY;
+      if (Math.abs(totalDy) < 3) return;
       const chart = chartRef.current;
-      const series = mainSeriesRef.current;
-      if (!chart || !series) return;
+      if (!chart) return;
 
-      const h = area.clientHeight || 360;
-      const priceRange = series.coordinateToPrice(0);
-      const priceBottom = series.coordinateToPrice(h);
-      if (priceRange === null || priceBottom === null) return;
-      const span = priceRange - priceBottom;
-      if (!Number.isFinite(span) || Math.abs(span) < 1e-8) return;
-
-      const deltaPrice = (dy / h) * span;
-      setAutoY(false);
+      const span = snapTo - snapFrom;
+      // Moving mouse UP (totalDy < 0) shifts visible price range DOWN -> candles glide UP 1:1
+      const deltaPrice = (totalDy / plotH) * span;
+      if (autoYRef.current) setAutoY(false);
       chart.priceScale("right").setVisibleRange({
-        from: priceBottom + deltaPrice,
-        to: priceRange + deltaPrice,
+        from: snapFrom + deltaPrice,
+        to: snapTo + deltaPrice,
       });
     };
 
