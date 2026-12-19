@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
-import { VoiceOrbLoader } from "@/components/VoiceOrbLoader";
+import { AppShell } from "@/components/AppShell";
 import { CookieBanner } from "@/components/CookieBanner";
 import { AnalyticsLoader } from "@/components/AnalyticsLoader";
 import { LanguageProvider } from "@/components/LanguageProvider";
@@ -63,12 +61,9 @@ export default function RootLayout({
         <ThemeProvider>
           <LanguageProvider>
             <WelcomeLandingSplash />
-            <Navbar />
-            <div className="flex-1 w-full min-w-0 overflow-x-clip">{children}</div>
-            <VoiceOrbLoader />
+            <AppShell>{children}</AppShell>
             <CookieBanner />
             <AnalyticsLoader />
-            <Footer />
           </LanguageProvider>
         </ThemeProvider>
       </body>

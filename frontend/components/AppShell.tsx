@@ -1,0 +1,24 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { VoiceOrbLoader } from "@/components/VoiceOrbLoader";
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isFullscreenTerminal = pathname === "/terminal";
+
+  if (isFullscreenTerminal) {
+    return <main className="h-[100dvh] w-screen overflow-hidden bg-[#0B1220]">{children}</main>;
+  }
+
+  return (
+    <>
+      <Navbar />
+      <div className="flex-1 w-full min-w-0 overflow-x-clip">{children}</div>
+      <VoiceOrbLoader />
+      <Footer />
+    </>
+  );
+}

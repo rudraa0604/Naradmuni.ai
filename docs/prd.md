@@ -1,7 +1,7 @@
 # PRD — Naradmuni.ai
 
 ## 1. Vision
-Naradmuni.ai is an AI stock research tool for Indian markets (NSE/BSE).
+Naradmuni.ai is an AI market research tool covering Indian (NSE/BSE) and global markets (US/global equities, indices, commodities, forex, and crypto).
 Type a share name (or just say it) and get the full picture in one screen:
 history, charts, technical analysis, fundamentals, news timeline, backtesting,
 and a clear Bullish / Neutral / Bearish signal with reasons.
@@ -27,7 +27,7 @@ Naradmuni.ai puts all of it in one place and explains it in simple words.
 ## 5. Non-Goals (for now)
 - No real buy/sell order placement.
 - No guaranteed predictions. No "sure shot" language anywhere.
-- No crypto, no US stocks in MVP (can add later).
+- **OWNER OVERRIDE (2026-12-19):** Global markets (US/global equities, indices, commodities, forex) and crypto are now **in scope across Naradmuni.ai** (Search, Live Market, and Terminal), not restricted to India-only.
 - No paid subscriptions in MVP.
 
 ## 6. Features

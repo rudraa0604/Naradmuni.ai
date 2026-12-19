@@ -90,3 +90,53 @@
 - Backend: `cd backend && uvicorn app.main:app --reload`
 - Frontend: `cd frontend && npm run dev`
 - Tests: `pytest` (backend), `npm test` (frontend)
+
+## Narad Muni Terminal (appended from docs/terminal/terminal-memory-section.md)
+
+### Fixed decisions
+- Terminal is a new tab inside Naradmuni.ai, separate module (`backend/app/terminal/`, `frontend/app/(app)/terminal/`).
+- Hosting: frontend Vercel, backend Render FREE plan, database Supabase Postgres via SQLAlchemy.
+- Auth stays: own JWT cookie + argon2. New `users.role` (admin/public). Owner promoted by one-time local script (`python -m app.scripts.make_admin <email>`).
+- **OWNER OVERRIDE (2026-12-19):** Global markets (US/global equities, indices, commodities, forex) and crypto are now allowed **across the entire Naradmuni.ai platform** (Search, Live Market, and Terminal), not just Terminal.
+- **Render free-tier scheduler fix (2026-12-19):** `APScheduler` 60s job is now gated behind `ENABLE_SCHEDULER` (default `false`). Live Market refreshes on demand via `scanner.trigger_wake_refresh_if_stale()` on `/market/status`, `/market/stream`, and all scanner routes.
+- Zero budget, free/open-source only. No paper trading, no order execution.
+- Hybrid access via `feature_flags`, enforced in backend, managed from `/admin/terminal`.
+- Public signal output = Bullish/Neutral/Bearish + support/resistance + invalidation. Trade levels admin-only unless `show_trade_levels_public` is ON.
+- Owner has NO Terminal provider API keys yet (optional keys skip safely). Key guide at the end of Step 9.
+- Terminal docs live in `docs/terminal/`. Existing docs win on conflict unless owner overrides.
+
+### Terminal step status
+| Step | Status | Notes |
+|---|---|---|
+| 0 Foundation | done | `users.role`, `feature_flags` (13 seeded), `audit_logs`, `make_admin.py`, Origin CSRF check, CSP `wss://stream.binance.com:9443`, Postgres RLS hook, `/terminal` shell, `/admin/terminal` console, Navbar + robots.ts updated |
+| 1 Data engine | done | `terminal/data/` (`models`, `quality`, `resilience`, `adapters`, `router`, `instruments`), wrapped `existing_market_data`, Binance/Bybit/OKX/CoinGecko + optional Twelve Data/Alpha Vantage/Finnhub + fragile `nse_unofficial` (OFF), `/api/v1/terminal/data/*`, `/terminal/data-health` page |
+| 2 Chart | done | `TerminalChart.tsx` (lightweight-charts 5.4.0, 7 chart types, OHLCV tooltip, volume, log/theme/fullscreen, accessible table toggle, 8 drawing tools + `drawings` table w/ RLS + per-user CRUD API, 2-symbol compare overlay, indicator overlay hook, Binance WS live crypto w/ auto-reconnect & 30s REST fallback) |
+| 3 Indicators | done | `terminal/indicators_engine.py` (32 registry indicators using `ta` + pandas: Trend 10, Momentum 7, Volatility 5, Volume 5, Levels 5; warm-up None, no look-ahead, missing-volume honesty, SHA256 cache), `/api/v1/terminal/indicators/*`, `IndicatorPicker.tsx`, `IndicatorPaneChart.tsx` |
+| 4 Patterns | done | `terminal/patterns_engine.py` (20+ candlestick patterns w/ rules/invalidation/trend-context/status, core chart patterns Double Top/Bottom, H&S/Inverse, Triangles/Rectangle/Wedges, HH/HL/BOS/S&R, historical 5-bar stats w/ small-sample warning), `/api/v1/terminal/patterns/analyze`, `PatternsSummary.tsx` |
+| 5 Intelligence | done | `terminal/intelligence/` (`engine.py` deterministic rule engine, banned-word safe, backend public/admin trade-levels split, `alerts_log` dedupe w/ RLS, `learn_content.py`), `/api/v1/terminal/intelligence/*`, `IntelligencePanel.tsx` |
+| 6 Backtest | done | `terminal/strategies/` (10 independent strategy definitions, 5-year cap, next-bar open fill no look-ahead, fees+slippage, 70/30 train/test, overfitting warnings, `backtest_jobs`/`backtest_results` w/ RLS), `/api/v1/terminal/backtest/*` (5/min limit), `BacktestPanelTerminal.tsx` |
+| 7 Tools | done | `terminal/risk/calculator.py`, `terminal/scanner/engine.py` (on-demand bounded scanner, AND/OR logic, breadth/heatmap), `/api/v1/terminal/tools/*` (risk, scanner 10/min, breadth-heatmap, honest UNAVAILABLE calendar/FII-DII, replay hiding future bars), `ToolsPanelTerminal.tsx` |
+| 8 Admin | done | Full `/admin/terminal` console (feature flags + SEBI warning, provider enable/disable + force failover test, strategy publish toggle, users/roles + last-admin guard, filtered audit log, safe JSON backup export) |
+| 9 Release | done | Full security audit passed (0 frontend bundle secrets, 0 npm high vulns, RLS on all 6 new tables, CSP Binance WS, Origin CSRF check, banned-words test), `RELEASE_AND_API_KEYS_GUIDE.md` written |
+
+### Terminal decision log (newest first)
+- 2026-12-19 — Step 0 Foundation built — Reused existing JWT cookie + argon2 auth, SQLAlchemy models, slowapi limiter, and existing `/admin/llm` console (linked to new `/admin/terminal`). Fixed `APScheduler` via `ENABLE_SCHEDULER=false` default.
+- 2026-12-19 — Platform-wide Global Markets + Crypto override — Updated `docs/prd.md`, `docs/terminal/CONFLICTS_AND_DECISIONS.md`, and `docs/terminal/terminal-rules.md` per owner request.
+
+### Verified free-tier limits (checked 2026-12-19 from official docs)
+- **Render free:** sleeps when idle; on-demand wake refresh enabled, `ENABLE_SCHEDULER=false`.
+- **Supabase free:** Postgres via SQLAlchemy pooler URL; RLS enabled on `feature_flags` and `audit_logs` with no public policies.
+- **Binance public API/WS (`wss://stream.binance.com:9443` or `:443`):** 5 incoming msg/s, 1,024 streams/conn, 300 conn attempts/5 min/IP, 24h max conn lifespan (auto-reconnect needed), ping every 20s / pong within 1 min. No key required for market data.
+- **Bybit V5 public REST (`/v5/market/kline`):** 600 req/5s IP cap (`retCode: 10006` on limit, `403` ban risk if abused). No key required.
+- **OKX V5 public REST (`/api/v5/market/candles`):** 20 req/2s per IP (error `50011` on limit). No key required.
+- **CoinGecko:** Free Demo plan (with registered key): 100 calls/min, 10,000 calls/month. Keyless public endpoints are stricter (we cap at 20/min, 300/day conservatively).
+- **yfinance (unofficial Yahoo Finance wrapper):** Apache-2.0 code license, **unofficial / fragile** (Yahoo ToS restricts data to personal/non-commercial research only). No key required.
+- **Twelve Data Basic (free):** 8 credits/min, 800 req/day (resets midnight UTC). Non-commercial only. Lists NSE, though intraday/non-US feeds may be tier-restricted.
+- **Alpha Vantage (free):** 5 req/min, **25 req/day** hard cap. BSE EOD works better than NSE; intraday India restricted on free tier.
+- **Finnhub (free):** 60 req/min, 30 req/s, non-commercial. US/select global focus — **direct NSE/BSE quotes not supported on free tier** (returns 403/empty).
+- **nse_unofficial:** Unofficial/fragile scraping endpoint, **OFF by default** in router.
+
+### Known issues / limits
+- Render free sleeps; APScheduler is disabled by default (`ENABLE_SCHEDULER=false`) so Live Market refreshes on demand when woken up.
+- Indian free data is delayed and may break.
+- Backtests can mislead; always show test period and buy-and-hold.

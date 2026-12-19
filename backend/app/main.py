@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.routes import auth, health, market, options, stocks, ui, voice, watchlist
+from app.api.routes import auth, health, market, options, stocks, terminal, terminal_backtest, terminal_data, terminal_indicators, terminal_intelligence, terminal_patterns, terminal_tools, ui, voice, watchlist
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import new_request_id, request_id_ctx, setup_logging
@@ -42,7 +42,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+            "default-src 'self'; connect-src 'self' wss://stream.binance.com:9443; "
+            "frame-ancestors 'none'; base-uri 'self'"
         )
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = (
@@ -56,13 +57,16 @@ async def lifespan(app: FastAPI):
     init_db()
     scanner.load_snapshot_disk()
     asyncio.create_task(asyncio.to_thread(warmup_numba))
-    scheduler = AsyncIOScheduler()
-    scheduler.add_job(scanner.refresh_scanner, "interval", seconds=60, id="market_scanner")
-    scheduler.start()
+    scheduler: AsyncIOScheduler | None = None
+    if settings.enable_scheduler:
+        scheduler = AsyncIOScheduler()
+        scheduler.add_job(scanner.refresh_scanner, "interval", seconds=60, id="market_scanner")
+        scheduler.start()
     try:
         yield
     finally:
-        scheduler.shutdown(wait=False)
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(
@@ -93,3 +97,10 @@ app.include_router(watchlist.router, prefix="/api/v1")
 app.include_router(voice.router, prefix="/api/v1")
 app.include_router(ui.router, prefix="/api/v1")
 app.include_router(options.router, prefix="/api/v1")
+app.include_router(terminal.router, prefix="/api/v1")
+app.include_router(terminal_data.router, prefix="/api/v1")
+app.include_router(terminal_indicators.router, prefix="/api/v1")
+app.include_router(terminal_patterns.router, prefix="/api/v1")
+app.include_router(terminal_intelligence.router, prefix="/api/v1")
+app.include_router(terminal_backtest.router, prefix="/api/v1")
+app.include_router(terminal_tools.router, prefix="/api/v1")

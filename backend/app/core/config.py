@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     )
 
     env: str = Field(default="development", alias="ENV")
+    enable_scheduler: bool = Field(default=False, alias="ENABLE_SCHEDULER")
+    terminal_enabled: bool = Field(default=True, alias="TERMINAL_ENABLED")
+    admin_allowed_origins: str = Field(default="http://localhost:3000", alias="ADMIN_ALLOWED_ORIGINS")
+    finnhub_api_key: str = Field(default="", alias="FINNHUB_API_KEY")
+    twelvedata_api_key: str = Field(default="", alias="TWELVEDATA_API_KEY")
+    alphavantage_api_key: str = Field(default="", alias="ALPHAVANTAGE_API_KEY")
+    coingecko_api_key: str = Field(default="", alias="COINGECKO_API_KEY")
     database_url: str = Field(default="sqlite:///./naradmuni.db", alias="DATABASE_URL")
     jwt_secret: str = Field(
         default="change-me-long-random-secret-key-min-32-chars", alias="JWT_SECRET"
@@ -81,6 +88,12 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return parse_csv_list(self.allowed_origins)
+
+    @property
+    def admin_origins(self) -> list[str]:
+        origins = set(parse_csv_list(self.admin_allowed_origins))
+        origins.update(parse_csv_list(self.allowed_origins))
+        return sorted(origins)
 
     @property
     def provider_order(self) -> list[str]:

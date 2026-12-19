@@ -1,0 +1,896 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import {
+  Activity,
+  ArrowLeft,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  Calculator,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  Database,
+  GitCompare,
+  Layers,
+  Minus,
+  Moon,
+  MousePointer,
+  MoveUpRight,
+  PanelRightClose,
+  PanelRightOpen,
+  Search,
+  SeparatorVertical,
+  Shield,
+  SlidersHorizontal,
+  Square,
+  Sun,
+  TrendingUp,
+  Type,
+  X,
+} from "lucide-react";
+
+import { ServerWakingBanner } from "@/components/terminal/ServerWakingBanner";
+import {
+  computeDataBadgeState,
+  getDefaultRangeForTimeframe,
+  getSupportedTimeframes,
+  type DataState,
+  type DrawingItem,
+  type OverlaySeriesInput,
+  type TerminalCandleDTO,
+  type TerminalChartType,
+  type TerminalMarket,
+  type TerminalTimeframe,
+} from "@/components/terminal/chart/chartUtils";
+import { useBinanceLiveKline } from "@/components/terminal/chart/useBinanceLiveKline";
+import {
+  IndicatorPicker,
+  type IndicatorCatalogItem,
+  type SelectedIndicator,
+} from "@/components/terminal/chart/IndicatorPicker";
+import { IndicatorPaneChart } from "@/components/terminal/chart/IndicatorPaneChart";
+import { PatternsSummary, type PatternAnalysisDTO } from "@/components/terminal/PatternsSummary";
+import {
+  IntelligencePanel,
+  type AlertItemDTO,
+  type IntelligenceReportDTO,
+  type LearnItemDTO,
+} from "@/components/terminal/IntelligencePanel";
+import { BacktestPanelTerminal } from "@/components/terminal/BacktestPanelTerminal";
+import { RiskCalculatorTab, ScannerTab, WatchlistLinkTab } from "@/components/terminal/ToolsPanelTerminal";
+
+const TerminalChart = dynamic(
+  () => import("@/components/terminal/chart/TerminalChart").then((m) => m.TerminalChart),
+  { ssr: false }
+);
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+
+const DISCLAIMER =
+  "Educational signal, not investment advice. Naradmuni.ai is not a SEBI-registered advisor. Markets carry risk. Invest at your own risk.";
+
+const MARKETS: { id: TerminalMarket; label: string; defaultSymbol: string }[] = [
+  { id: "IN", label: "IN", defaultSymbol: "RELIANCE.NS" },
+  { id: "GLOBAL", label: "GLB", defaultSymbol: "AAPL" },
+  { id: "CRYPTO", label: "CRP", defaultSymbol: "BTCUSDT" },
+];
+
+const CHART_TYPES: { id: TerminalChartType; label: string }[] = [
+  { id: "candlestick", label: "Candles" },
+  { id: "hollow", label: "Hollow" },
+  { id: "heikin_ashi", label: "Heikin Ashi" },
+  { id: "bar", label: "Bars" },
+  { id: "line", label: "Line" },
+  { id: "area", label: "Area" },
+  { id: "baseline", label: "Baseline" },
+];
+
+const BOTTOM_TABS = [
+  { id: "scanner", label: "Scanner", icon: Activity },
+  { id: "backtest", label: "Backtest", icon: BarChart3 },
+  { id: "risk", label: "Risk", icon: Calculator },
+  { id: "watchlist", label: "Watchlist", icon: BookOpen },
+  { id: "health", label: "Data Health", icon: Database },
+] as const;
+
+const TOOL_BUTTONS = [
+  { id: "cursor", label: "Cursor", icon: MousePointer },
+  { id: "crosshair", label: "Crosshair", icon: Crosshair },
+  { id: "trendline", label: "Trendline", icon: TrendingUp },
+  { id: "hline", label: "Horizontal Line", icon: Minus },
+  { id: "vline", label: "Vertical Line", icon: SeparatorVertical },
+  { id: "ray", label: "Ray", icon: MoveUpRight },
+  { id: "rect", label: "Rectangle", icon: Square },
+  { id: "fib", label: "Fibonacci", icon: Layers },
+  { id: "text", label: "Text", icon: Type },
+  { id: "arrow", label: "Arrow", icon: ArrowUpRight },
+] as const;
+
+interface SymbolSuggestion {
+  symbol: string;
+  name: string;
+  market: TerminalMarket;
+  exchange: string;
+}
+
+export default function TerminalPage() {
+  const router = useRouter();
+
+  const [market, setMarket] = useState<TerminalMarket>("IN");
+  const [symbol, setSymbol] = useState("RELIANCE.NS");
+  const [searchInput, setSearchInput] = useState("RELIANCE.NS");
+  const [suggestions, setSuggestions] = useState<SymbolSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const [timeframe, setTimeframe] = useState<TerminalTimeframe>("1d");
+  const [chartType, setChartType] = useState<TerminalChartType>("candlestick");
+  const [chartTheme, setChartTheme] = useState<"dark" | "light">("dark");
+  const [logScale, setLogScale] = useState(false);
+
+  const [compareInput, setCompareInput] = useState("");
+  const [compareSymbol, setCompareSymbol] = useState<string | null>(null);
+  const [compareCandles, setCompareCandles] = useState<TerminalCandleDTO[]>([]);
+  const [showCompare, setShowCompare] = useState(false);
+
+  const [bottomTab, setBottomTab] = useState<(typeof BOTTOM_TABS)[number]["id"]>("scanner");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false); // Starts collapsed on mobile; auto-opened on desktop below
+  const [activeTool, setActiveTool] = useState<string>("cursor");
+  const [role, setRole] = useState<string>("anonymous");
+
+  const [candles, setCandles] = useState<TerminalCandleDTO[]>([]);
+  const [currency, setCurrency] = useState("INR");
+  const [source, setSource] = useState("—");
+  const [apiDataState, setApiDataState] = useState<DataState>("HISTORICAL");
+  const [asOf, setAsOf] = useState<string>("—");
+  const [cached, setCached] = useState(false);
+  const [cacheAge, setCacheAge] = useState<number | null>(null);
+  const [switchedFrom, setSwitchedFrom] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [drawings, setDrawings] = useState<DrawingItem[]>([]);
+  const [indicatorCatalog, setIndicatorCatalog] = useState<IndicatorCatalogItem[]>([]);
+  const [selectedIndicators, setSelectedIndicators] = useState<SelectedIndicator[]>([]);
+  const [indicatorResults, setIndicatorResults] = useState<Record<string, {
+    available: boolean;
+    name?: string;
+    pane?: string;
+    color?: string;
+    reason?: string;
+    lines?: Record<string, { timestamp: string; value: number }[]>;
+    levels?: Record<string, unknown>;
+  }>>({});
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [patternData, setPatternData] = useState<PatternAnalysisDTO | null>(null);
+  const [intelligenceReport, setIntelligenceReport] = useState<IntelligenceReportDTO | null>(null);
+  const [alerts, setAlerts] = useState<AlertItemDTO[]>([]);
+  const [learnItems, setLearnItems] = useState<LearnItemDTO[]>([]);
+
+  const supportedTFs = getSupportedTimeframes(market);
+
+  // Open right Intelligence panel automatically on wide desktop screens only
+  useEffect(() => {
+    if (typeof window === "undefined" || window.innerWidth < 1024) return;
+    const t = setTimeout(() => setPanelOpen(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const { liveCandle, receivingTicks, wsFailed } = useBinanceLiveKline({
+    enabled: market === "CRYPTO",
+    market,
+    symbol,
+    timeframe,
+  });
+
+  const badgeState = computeDataBadgeState({
+    market,
+    apiState: apiDataState,
+    wsReceivingLive: receivingTicks,
+    cached,
+  });
+
+  const handleExit = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
+  };
+
+  // Load user role once
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/terminal/flags`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d?.role) setRole(String(d.role));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load candles (stable callback — NO infinite loop!)
+  const loadCandles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    try {
+      const res = await fetch(
+        `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+        { credentials: "include" }
+      );
+      if (!res.ok) {
+        setError("Could not load chart data. Please check symbol or try again.");
+        setCandles([]);
+        setApiDataState("UNAVAILABLE");
+        return;
+      }
+      const data = await res.json();
+      setCandles(data.candles || []);
+      setCurrency(data.currency || (market === "IN" ? "INR" : "USD"));
+      setSource(data.source || "none");
+      setApiDataState((data.data_state || "UNAVAILABLE") as DataState);
+      setAsOf(data.as_of || "—");
+      setCached(Boolean(data.cached));
+      setCacheAge(typeof data.cache_age_seconds === "number" ? data.cache_age_seconds : null);
+      setSwitchedFrom(data.switched_from || null);
+    } catch {
+      setError("Server waking up or unreachable. Retrying shortly.");
+      setApiDataState("UNAVAILABLE");
+    } finally {
+      setLoading(false);
+    }
+  }, [symbol, market, timeframe]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void loadCandles();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [loadCandles]);
+
+  // Fallback REST polling for crypto if Binance WS fails
+  useEffect(() => {
+    if (market !== "CRYPTO" || !wsFailed) return;
+    const id = setInterval(() => {
+      void loadCandles();
+    }, 30000);
+    return () => clearInterval(id);
+  }, [market, wsFailed, loadCandles]);
+
+  // Load compare symbol overlay
+  useEffect(() => {
+    if (!compareSymbol) {
+      const t = setTimeout(() => setCompareCandles([]), 0);
+      return () => clearTimeout(t);
+    }
+    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    fetch(
+      `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(compareSymbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+      { credentials: "include" }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setCompareCandles(d?.candles || []))
+      .catch(() => setCompareCandles([]));
+  }, [compareSymbol, market, timeframe]);
+
+  // Load saved drawings for logged-in users
+  useEffect(() => {
+    if (role === "anonymous") {
+      const t = setTimeout(() => setDrawings([]), 0);
+      return () => clearTimeout(t);
+    }
+    fetch(`${API_BASE}/terminal/data/drawings?symbol=${encodeURIComponent(symbol)}`, {
+      credentials: "include",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setDrawings(d?.items || []))
+      .catch(() => {});
+  }, [symbol, role]);
+
+  // Load indicator catalog once
+  useEffect(() => {
+    fetch(`${API_BASE}/terminal/indicators/catalog`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setIndicatorCatalog(d?.items || []))
+      .catch(() => {});
+  }, []);
+
+  // Load Intelligence, Alerts, and Patterns sequentially after candles load (avoids hammering providers)
+  useEffect(() => {
+    if (loading || candles.length === 0) return;
+    let active = true;
+    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+
+    fetch(
+      `${API_BASE}/terminal/intelligence/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+      { credentials: "include" }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active) setIntelligenceReport(d || null);
+      })
+      .catch(() => {
+        if (active) setIntelligenceReport(null);
+      });
+
+    fetch(`${API_BASE}/terminal/intelligence/alerts?limit=15`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active) setAlerts(d?.items || []);
+      })
+      .catch(() => {
+        if (active) setAlerts([]);
+      });
+
+    fetch(
+      `${API_BASE}/terminal/patterns/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+      { credentials: "include" }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active) setPatternData(d || null);
+      })
+      .catch(() => {
+        if (active) setPatternData(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [symbol, market, timeframe, loading, candles.length]);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/terminal/intelligence/learn`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setLearnItems(d?.items || []))
+      .catch(() => setLearnItems([]));
+  }, []);
+
+  // Compute selected indicators from backend
+  useEffect(() => {
+    if (selectedIndicators.length === 0) {
+      const t = setTimeout(() => setIndicatorResults({}), 0);
+      return () => clearTimeout(t);
+    }
+    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    fetch(`${API_BASE}/terminal/indicators/compute`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        symbol,
+        market,
+        timeframe,
+        range: rangeKey,
+        indicators: selectedIndicators,
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setIndicatorResults(d?.results || {}))
+      .catch(() => setIndicatorResults({}));
+  }, [symbol, market, timeframe, selectedIndicators]);
+
+  // Symbol autocomplete
+  useEffect(() => {
+    const q = searchInput.trim();
+    if (!showSuggestions) return;
+    const t = setTimeout(() => {
+      fetch(`${API_BASE}/terminal/data/symbols?q=${encodeURIComponent(q)}&market=${market}&limit=8`, {
+        credentials: "include",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setSuggestions(d?.items || []))
+        .catch(() => setSuggestions([]));
+    }, 180);
+    return () => clearTimeout(t);
+  }, [searchInput, market, showSuggestions]);
+
+  const handleToggleIndicator = (item: IndicatorCatalogItem) => {
+    setSelectedIndicators((prev) => {
+      if (prev.some((s) => s.id === item.id)) {
+        return prev.filter((s) => s.id !== item.id);
+      }
+      return [...prev, { id: item.id, params: { ...item.default_params } }];
+    });
+  };
+
+  const handleUpdateIndicatorParam = (id: string, key: string, value: number) => {
+    setSelectedIndicators((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, params: { ...s.params, [key]: value } } : s))
+    );
+  };
+
+  const mainOverlays: OverlaySeriesInput[] = [];
+  const separatePanes: { id: string; title: string; lines: { key: string; color: string; points: { timestamp: string; value: number }[] }[] }[] = [];
+  const PALETTE = ["#F5B942", "#60A5FA", "#34D399", "#F472B6", "#A78BFA", "#38BDF8"];
+  for (const [id, res] of Object.entries(indicatorResults)) {
+    if (!res?.available || !res.lines) continue;
+    const entries = Object.entries(res.lines);
+    if (res.pane === "main") {
+      entries.forEach(([lineKey, pts], idx) => {
+        mainOverlays.push({
+          id: `${id}-${lineKey}`,
+          label: `${id.toUpperCase()}:${lineKey}`,
+          color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
+          pane: "main",
+          points: pts,
+        });
+      });
+    } else if (res.pane === "separate") {
+      separatePanes.push({
+        id,
+        title: res.name || id.toUpperCase(),
+        lines: entries.map(([lineKey, pts], idx) => ({
+          key: lineKey,
+          color: idx === 0 && res.color ? res.color : PALETTE[idx % PALETTE.length],
+          points: pts,
+        })),
+      });
+    }
+  }
+
+  const handleAddDrawing = async (d: DrawingItem) => {
+    setDrawings((prev) => [...prev, d]);
+    if (role === "anonymous") return;
+    try {
+      const res = await fetch(`${API_BASE}/terminal/data/drawings`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol, market, timeframe, tool: d.tool, payload: d.payload }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setDrawings((prev) => [...prev.slice(0, -1), saved]);
+      }
+    } catch {
+      // Keep local drawing visible safely
+    }
+  };
+
+  const handleClearDrawings = async () => {
+    const toDelete = drawings.filter((d) => typeof d.id === "number");
+    setDrawings([]);
+    if (role === "anonymous") return;
+    await Promise.all(
+      toDelete.map((d) =>
+        fetch(`${API_BASE}/terminal/data/drawings/${d.id}`, {
+          method: "DELETE",
+          credentials: "include",
+        }).catch(() => {})
+      )
+    );
+  };
+
+  const switchMarket = (m: TerminalMarket, defaultSym: string) => {
+    setMarket(m);
+    setSymbol(defaultSym);
+    setSearchInput(defaultSym);
+    setCompareSymbol(null);
+    setCompareInput("");
+    const nextTFs = getSupportedTimeframes(m);
+    if (!nextTFs.includes(timeframe)) setTimeframe("1d");
+  };
+
+  const badgeStyle =
+    badgeState === "LIVE"
+      ? "border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]"
+      : badgeState === "DELAYED"
+      ? "border-[#F5B942]/40 bg-[#F5B942]/15 text-[#F5B942]"
+      : badgeState === "UNAVAILABLE"
+      ? "border-[#F87171]/40 bg-[#F87171]/15 text-[#F87171]"
+      : "border-slate-600 bg-slate-800 text-[#94A3B8]";
+
+  return (
+    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#0B1220] text-slate-100">
+      <ServerWakingBanner onReady={loadCandles} />
+
+      {/* TradingView-style sleek single-row Top Bar */}
+      <header className="no-scrollbar flex h-12 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-800 bg-[#0F172A] px-2">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Clear Back button to exit Terminal */}
+          <button
+            type="button"
+            onClick={handleExit}
+            aria-label="Exit Terminal and go back"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 text-xs font-semibold text-slate-200 hover:border-[#F5B942]/60 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
+            <span className="hidden sm:inline">Back</span>
+          </button>
+
+          {/* Symbol search */}
+          <div className="relative">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = searchInput.trim().toUpperCase();
+                if (clean) {
+                  setSymbol(clean);
+                  setShowSuggestions(false);
+                }
+              }}
+              className="flex h-9 items-center rounded-lg border border-slate-700 bg-[#131C2E] px-2.5"
+            >
+              <Search className="mr-1.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                value={searchInput}
+                onFocus={() => setShowSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+                onChange={(e) => {
+                  setSearchInput(e.target.value.toUpperCase());
+                  setShowSuggestions(true);
+                }}
+                aria-label="Terminal symbol search"
+                placeholder="RELIANCE.NS"
+                className="w-24 bg-transparent text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none sm:w-32"
+              />
+            </form>
+            {showSuggestions && suggestions.length > 0 && (
+              <ul className="fixed left-12 top-12 z-50 max-h-60 w-64 overflow-auto rounded-xl border border-slate-700 bg-[#131C2E] p-1 shadow-2xl">
+                {suggestions.map((s) => (
+                  <li key={`${s.market}-${s.symbol}`}>
+                    <button
+                      type="button"
+                      onMouseDown={() => {
+                        setSymbol(s.symbol);
+                        setSearchInput(s.symbol);
+                        setShowSuggestions(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
+                    >
+                      <span className="font-semibold text-white">{s.symbol}</span>
+                      <span className="ml-2 truncate text-slate-400">{s.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Market switch */}
+          <div className="flex items-center rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Market selector">
+            {MARKETS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => switchMarket(m.id, m.defaultSymbol)}
+                className={`h-7 rounded-md px-2 text-[11px] font-bold transition ${
+                  market === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Timeframes */}
+          <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Timeframe selector">
+            {supportedTFs.map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => setTimeframe(tf)}
+                className={`h-7 rounded-md px-1.5 text-[11px] font-semibold tabular-nums transition ${
+                  timeframe === tf ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
+          {/* Chart type */}
+          <select
+            value={chartType}
+            onChange={(e) => setChartType(e.target.value as TerminalChartType)}
+            aria-label="Chart type"
+            className="h-9 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-[11px] font-semibold text-white focus:outline-none"
+          >
+            {CHART_TYPES.map((ct) => (
+              <option key={ct.id} value={ct.id}>
+                {ct.label}
+              </option>
+            ))}
+          </select>
+
+          {/* Indicators */}
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
+            <span>fx{selectedIndicators.length > 0 ? ` (${selectedIndicators.length})` : ""}</span>
+          </button>
+
+          {/* Compare toggle */}
+          <button
+            type="button"
+            onClick={() => setShowCompare((v) => !v)}
+            title="Compare overlay"
+            aria-label="Toggle compare overlay"
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+              compareSymbol ? "border-[#60A5FA]/50 bg-[#60A5FA]/15 text-[#60A5FA]" : "border-slate-700 bg-[#131C2E] text-slate-300"
+            }`}
+          >
+            <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Right controls */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className={`inline-flex h-7 items-center whitespace-nowrap rounded-full border px-2.5 text-[10px] font-bold ${badgeStyle}`}>
+            {badgeState} · {source}
+            {cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setLogScale((v) => !v)}
+            className={`h-9 rounded-lg border px-2 text-[11px] font-semibold ${
+              logScale ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-300"
+            }`}
+          >
+            Log
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChartTheme((t) => (t === "dark" ? "light" : "dark"))}
+            aria-label="Toggle chart theme"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-[#131C2E] text-slate-300 hover:bg-slate-800"
+          >
+            {chartTheme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
+
+          {role === "admin" && (
+            <Link
+              href="/admin/terminal"
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#F5B942]/50 bg-[#131C2E] px-2.5 text-[11px] font-semibold text-[#F5B942] hover:bg-slate-800"
+            >
+              <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">Admin</span>
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-label={panelOpen ? "Hide Intelligence panel" : "Show Intelligence panel"}
+            className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold ${
+              panelOpen ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-200 hover:bg-slate-800"
+            }`}
+          >
+            {panelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+            <span className="hidden md:inline">Intelligence</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Optional compact compare overlay bar */}
+      {showCompare && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-slate-800 bg-[#131C2E] px-3 py-1.5 text-xs">
+          <GitCompare className="h-3.5 w-3.5 text-[#60A5FA]" aria-hidden="true" />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCompareSymbol(compareInput.trim().toUpperCase() || null);
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <input
+              type="text"
+              value={compareInput}
+              onChange={(e) => setCompareInput(e.target.value.toUpperCase())}
+              placeholder="Compare symbol (e.g. TCS.NS)"
+              className="h-7 w-44 rounded border border-slate-700 bg-[#0B1220] px-2 text-xs text-white"
+            />
+            <button type="submit" className="h-7 rounded bg-[#F5B942] px-2.5 font-semibold text-[#0B1220]">
+              Overlay
+            </button>
+            {compareSymbol && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareSymbol(null);
+                  setCompareInput("");
+                }}
+                className="text-[#F87171] hover:underline"
+              >
+                Clear ({compareSymbol})
+              </button>
+            )}
+          </form>
+        </div>
+      )}
+
+      {/* Main full-viewport workspace */}
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {/* Left drawing toolbar */}
+        <aside
+          aria-label="Drawing tools"
+          className="no-scrollbar hidden w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-slate-800 bg-[#0F172A] py-1.5 sm:flex"
+        >
+          {TOOL_BUTTONS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTool(id)}
+              title={label}
+              aria-label={label}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                activeTool === id ? "bg-[#F5B942]/20 text-[#F5B942]" : "text-slate-400 hover:bg-slate-800 hover:text-white"
+              }`}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ))}
+        </aside>
+
+        {/* Center chart filling 100% remaining viewport */}
+        <section className="flex flex-1 min-w-0 min-h-0 flex-col p-1.5">
+          <div className="flex-1 min-h-0 w-full">
+            <TerminalChart
+              symbol={symbol}
+              currency={currency}
+              candles={candles}
+              liveCandle={liveCandle}
+              compareSymbol={compareSymbol}
+              compareCandles={compareCandles}
+              chartType={chartType}
+              theme={chartTheme}
+              logScale={logScale}
+              activeTool={activeTool}
+              drawings={drawings}
+              onAddDrawing={(d) => void handleAddDrawing(d)}
+              onClearDrawings={() => void handleClearDrawings()}
+              indicatorOverlays={mainOverlays}
+              loading={loading}
+              error={error}
+            />
+          </div>
+          {separatePanes.length > 0 && (
+            <div className="max-h-44 shrink-0 overflow-y-auto">
+              {separatePanes.map((pane) => (
+                <IndicatorPaneChart
+                  key={pane.id}
+                  title={pane.title}
+                  lines={pane.lines}
+                  theme={chartTheme}
+                  height={120}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Right Intelligence panel (docked on desktop, slide-over drawer on mobile) */}
+        {panelOpen && (
+          <aside
+            aria-label="Narad Muni Intelligence"
+            className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[330px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:w-[310px] lg:shadow-none"
+          >
+            <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-200">
+                Narad Muni Intelligence
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPanelOpen(false)}
+                aria-label="Close Intelligence panel"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-3">
+              <IntelligencePanel report={intelligenceReport} alerts={alerts} learnItems={learnItems} />
+              <PatternsSummary data={patternData} />
+              <p className="text-[10px] leading-relaxed text-slate-500">{DISCLAIMER}</p>
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {/* Collapsible bottom drawer (collapsed by default so chart fills screen!) */}
+      <footer className="shrink-0 border-t border-slate-800 bg-[#0F172A]">
+        <div className="no-scrollbar flex h-9 items-center justify-between gap-2 overflow-x-auto px-2">
+          <div className="flex shrink-0 items-center gap-0.5" role="tablist" aria-label="Terminal tools">
+            {BOTTOM_TABS.map(({ id, label, icon: Icon }) => {
+              const active = drawerOpen && bottomTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (drawerOpen && bottomTab === id) {
+                      setDrawerOpen(false);
+                    } else {
+                      setBottomTab(id);
+                      setDrawerOpen(true);
+                    }
+                  }}
+                  className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition ${
+                    active ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 text-[10px] text-slate-400">
+            <span className="hidden xl:inline tabular-nums">
+              As of: {asOf} {switchedFrom ? `(fallback from ${switchedFrom})` : ""}
+            </span>
+            <span className="hidden lg:inline">Not SEBI advice · Educational signal only</span>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen((v) => !v)}
+              aria-label={drawerOpen ? "Collapse bottom drawer" : "Expand bottom drawer"}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800"
+            >
+              {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {drawerOpen && (
+          <div className="h-60 overflow-y-auto border-t border-slate-800 bg-[#131C2E] p-2">
+            {bottomTab === "backtest" && (
+              <BacktestPanelTerminal symbol={symbol} market={market} timeframe={timeframe} />
+            )}
+            {bottomTab === "risk" && <RiskCalculatorTab />}
+            {bottomTab === "scanner" && (
+              <ScannerTab
+                market={market}
+                timeframe={timeframe}
+                onSelectSymbol={(sym) => {
+                  setSymbol(sym);
+                  setSearchInput(sym);
+                }}
+              />
+            )}
+            {bottomTab === "watchlist" && <WatchlistLinkTab />}
+            {bottomTab === "health" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-slate-300">
+                <span>Inspect provider health, rate budgets, circuit cooldowns, and failover history.</span>
+                <Link
+                  href="/terminal/data-health"
+                  className="inline-flex min-h-[36px] items-center rounded-lg border border-[#F5B942]/40 bg-[#0B1220] px-3 font-semibold text-[#F5B942] hover:bg-slate-800"
+                >
+                  Open Data Health Page
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+      </footer>
+
+      {pickerOpen && (
+        <IndicatorPicker
+          catalog={indicatorCatalog}
+          selected={selectedIndicators}
+          onToggle={handleToggleIndicator}
+          onUpdateParam={handleUpdateIndicatorParam}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

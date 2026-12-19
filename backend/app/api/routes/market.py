@@ -20,6 +20,7 @@ async def global_macro_pulse(request: Request) -> dict:
 @router.get("/status", response_model=MarketStatusResponse)
 @limiter.limit("60/minute")
 async def market_status(request: Request) -> MarketStatusResponse:
+    scanner.trigger_wake_refresh_if_stale()
     return scanner.get_market_status()
 
 
@@ -80,6 +81,7 @@ async def trigger_refresh(request: Request, force: bool = Query(default=True)) -
 
 @router.get("/stream")
 async def market_stream(request: Request) -> StreamingResponse:
+    scanner.trigger_wake_refresh_if_stale()
     async def event_generator():
         q = scanner.subscribe_sse()
         try:

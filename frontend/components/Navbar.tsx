@@ -17,6 +17,7 @@ import {
   LineChart,
   Mic,
   Search,
+  Terminal,
   User,
 } from "lucide-react";
 
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { href: "/compare", label: "Compare", icon: GitCompare, exact: false },
   { href: "/watchlist", label: "Saved", icon: Bookmark, exact: false },
   { href: "/granth", label: "Granth", icon: BookOpen, exact: false },
+  { href: "/terminal", label: "Terminal", icon: Terminal, exact: false },
 ];
 
 export function Navbar() {
@@ -56,6 +58,8 @@ export function Navbar() {
     "/privacy": { en: "Privacy Policy", hi: "गोपनीयता नीति" },
     "/terms": { en: "Terms & Conditions", hi: "नियम व शर्तें" },
     "/admin/llm": { en: "LLM Monitor", hi: "LLM मॉनिटर" },
+    "/admin/terminal": { en: "Terminal Admin", hi: "टर्मिनल एडमिन" },
+    "/terminal": { en: "Narad Muni Terminal", hi: "नारद मुनि टर्मिनल" },
   };
 
   const currentPageTitle =
@@ -344,7 +348,7 @@ export function Navbar() {
         aria-label="Mobile Navigation"
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-emerald-900/10 bg-[#0B2E26]/95 text-slate-300 backdrop-blur-xl md:hidden"
       >
-        {NAV_ITEMS.slice(1, 5).map(({ href, label, icon: Icon }) => {
+        {[NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[4], NAV_ITEMS[8]].map(({ href, label, icon: Icon }) => {
           const active = pathname?.startsWith(href);
           return (
             <Link

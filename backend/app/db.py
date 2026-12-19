@@ -1,6 +1,6 @@
 from collections.abc import Generator
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -60,21 +60,53 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_users_role_column() -> None:
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    cols = {c["name"] for c in inspector.get_columns("users")}
+    if "role" in cols:
+        return
+    with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'public'"
+                )
+            )
+        else:
+            conn.execute(
+                text("ALTER TABLE users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'public'")
+            )
+
+
+def _enable_postgres_rls() -> None:
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        for table_name in ("feature_flags", "audit_logs", "drawings", "alerts_log", "backtest_jobs", "backtest_results"):
+            conn.execute(text(f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY"))
+
+
 def init_db() -> None:
     from app.core.security import hash_password
-    from app.models import llm_usage, user, voiceprint, watchlist  # noqa: F401
+    from app.models import llm_usage, terminal, user, voiceprint, watchlist  # noqa: F401
+    from app.terminal.core.flags import seed_feature_flags
 
     Base.metadata.create_all(bind=engine)
+    _ensure_users_role_column()
+    _enable_postgres_rls()
 
-    # Seed owner/admin account if OWNER_EMAIL + OWNER_INITIAL_PASSWORD are set in backend/.env
-    email = settings.owner_email.strip().lower()
-    pw = settings.owner_initial_password.strip()
-    if email and len(pw) >= 10:
-        db = SessionLocal()
-        try:
+    db = SessionLocal()
+    try:
+        seed_feature_flags(db)
+        # Seed owner account (still public role; promote via `python -m app.scripts.make_admin <email>`)
+        email = settings.owner_email.strip().lower()
+        pw = settings.owner_initial_password.strip()
+        if email and len(pw) >= 10:
             existing = db.query(user.User).filter(user.User.email == email).first()
             if existing is None:
-                db.add(user.User(email=email, password_hash=hash_password(pw)))
+                db.add(user.User(email=email, password_hash=hash_password(pw), role="public"))
                 db.commit()
-        finally:
-            db.close()
+    finally:
+        db.close()

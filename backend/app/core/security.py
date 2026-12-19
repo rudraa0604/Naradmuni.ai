@@ -51,25 +51,39 @@ def decode_access_token(token: str) -> int | None:
         return None
 
 
+def get_current_user_optional(
+    naradmuni_session: str | None = Cookie(default=None, alias=COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> User | None:
+    if not naradmuni_session:
+        return None
+    user_id = decode_access_token(naradmuni_session)
+    if user_id is None:
+        return None
+    return db.query(User).filter(User.id == user_id).first()
+
+
 def get_current_user(
     naradmuni_session: str | None = Cookie(default=None, alias=COOKIE_NAME),
     db: Session = Depends(get_db),
 ) -> User:
-    if not naradmuni_session:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-        )
-    user_id = decode_access_token(naradmuni_session)
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
-        )
-    user = db.query(User).filter(User.id == user_id).first()
+    user = get_current_user_optional(naradmuni_session=naradmuni_session, db=db)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
+        )
+    return user
+
+
+def require_user(user: User = Depends(get_current_user)) -> User:
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if getattr(user, "role", "public") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required.",
         )
     return user

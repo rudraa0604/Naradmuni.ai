@@ -52,7 +52,15 @@ export default function AdminLlmPage() {
 
   return (
     <main className="mx-auto max-w-[1280px] px-4 py-6">
-      <h1 className="text-2xl font-bold text-[#0F172A]">Free LLM Router Status</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-[#0F172A]">Free LLM Router Status</h1>
+        <Link
+          href="/admin/terminal"
+          className="inline-flex h-10 items-center rounded-xl border border-emerald-600/30 bg-emerald-50 px-4 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+        >
+          Terminal Admin Console
+        </Link>
+      </div>
       <p className="mt-1 text-xs text-[#475569]">
         Owner: {status.owner} · Last used: <strong>{status.last_provider_used}</strong> ·
         Daily soft limit: {status.daily_soft_limit} · RPM limit: {status.rpm_limit} ·
