@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GripVertical, Mic, MicOff, Send, Settings, Sparkles, Trash2, Volume2, X } from "lucide-react";
+import { Mic, MicOff, Send, Settings, Sparkles, Trash2, Volume2, X } from "lucide-react";
 
 import {
   deleteVoiceProfile,
@@ -148,6 +148,7 @@ export function VoiceOrb() {
 
   const orbContainerRef = useRef<HTMLDivElement | null>(null);
   const [orbPos, setOrbPos] = useState<{ left: number; top: number } | null>(null);
+  const [showAskPopup, setShowAskPopup] = useState(false);
   const dragStateRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -160,13 +161,35 @@ export function VoiceOrb() {
 
   const clampOrbPos = useCallback((left: number, top: number) => {
     const el = orbContainerRef.current;
-    const w = el?.offsetWidth || 160;
+    const w = el?.offsetWidth || 56;
     const h = el?.offsetHeight || 56;
     const maxL = Math.max(8, window.innerWidth - w - 8);
     const maxT = Math.max(8, window.innerHeight - h - 8);
     return {
       left: Math.round(Math.max(8, Math.min(maxL, left))),
       top: Math.round(Math.max(8, Math.min(maxT, top))),
+    };
+  }, []);
+
+  // Show "Ask Direct" popup once on site open above the mic circle, then auto-hide after 4.5s
+  useEffect(() => {
+    let showTimer: ReturnType<typeof setTimeout> | null = null;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const seen = window.sessionStorage.getItem("narad_ask_direct_seen");
+      if (!seen) {
+        window.sessionStorage.setItem("narad_ask_direct_seen", "1");
+        showTimer = setTimeout(() => {
+          setShowAskPopup(true);
+          hideTimer = setTimeout(() => setShowAskPopup(false), 4500);
+        }, 400);
+      }
+    } catch {
+      // ignore sessionStorage errors
+    }
+    return () => {
+      if (showTimer) clearTimeout(showTimer);
+      if (hideTimer) clearTimeout(hideTimer);
     };
   }, []);
 
@@ -949,39 +972,32 @@ export function VoiceOrb() {
         </div>
       )}
 
-      {/* Movable / Draggable Floating Voice Orb + 1-Tap Ask Direct button */}
+      {/* Clean Draggable Circular Voice Assistant Logo + Auto-Hiding "Ask Direct" Popup Above */}
       <div
         ref={orbContainerRef}
         onPointerDown={handleOrbPointerDown}
+        onDoubleClick={() => {
+          setOrbPos(null);
+          try {
+            window.localStorage.removeItem("narad_voice_orb_pos");
+          } catch {
+            // ignore
+          }
+        }}
         style={orbPos ? { left: orbPos.left, top: orbPos.top, touchAction: "none" } : { touchAction: "none" }}
-        className={`fixed z-40 flex items-center gap-1.5 select-none ${
+        className={`fixed z-40 flex flex-col items-end select-none ${
           orbPos ? "" : "bottom-[72px] right-3 md:bottom-6 md:right-4"
         }`}
       >
-        <button
-          type="button"
-          onDoubleClick={() => {
-            setOrbPos(null);
-            try {
-              window.localStorage.removeItem("narad_voice_orb_pos");
-            } catch {
-              // ignore
-            }
-          }}
-          title="Drag to move Voice Assistant anywhere · Double-click to reset"
-          aria-label="Drag handle to move Voice Assistant"
-          className="flex h-8 w-6 cursor-grab items-center justify-center rounded-full border border-emerald-200/80 bg-white/85 text-slate-500 shadow-md backdrop-blur-md active:cursor-grabbing hover:text-emerald-700"
-        >
-          <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-        {state === "off" && (
+        {state === "off" && showAskPopup && (
           <button
             type="button"
             onClick={() => {
               if (suppressClickRef.current) return;
+              setShowAskPopup(false);
               void handleCommandFlow("", true);
             }}
-            className="hidden h-10 items-center gap-1.5 rounded-full border border-emerald-200/90 bg-white/85 px-3.5 text-xs font-semibold text-emerald-900 shadow-lg backdrop-blur-md transition hover:border-amber-400 hover:bg-white sm:inline-flex"
+            className="mb-2 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-lg backdrop-blur-md transition hover:border-amber-400 hover:bg-white"
             title="Speak directly without waiting for Hello Narad"
           >
             <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
@@ -992,6 +1008,7 @@ export function VoiceOrb() {
           type="button"
           onClick={() => {
             if (suppressClickRef.current) return;
+            setShowAskPopup(false);
             toggleVoice();
           }}
           aria-pressed={state !== "off"}
@@ -1002,10 +1019,10 @@ export function VoiceOrb() {
           }
           title={
             state === "off"
-              ? 'Mic OFF — Tap and say "Hello Narad" (Drag to move)'
+              ? 'Voice Assistant — Tap to start (Drag to move · Double-click to reset)'
               : "Mic ON — Tap to stop listening (Drag to move)"
           }
-          className={`flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-full border-2 shadow-xl transition ${orbColor}`}
+          className={`flex h-12 w-12 cursor-grab items-center justify-center rounded-full border-2 shadow-xl transition active:cursor-grabbing md:h-14 md:w-14 ${orbColor}`}
         >
           {state === "off" ? (
             <MicOff className="h-5 w-5 md:h-6 md:w-6" aria-hidden="true" />
