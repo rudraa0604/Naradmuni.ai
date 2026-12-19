@@ -701,7 +701,7 @@ export default function TerminalPage() {
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
-            <span>fx{selectedIndicators.length > 0 ? ` (${selectedIndicators.length})` : ""}</span>
+            <span>Indicators{selectedIndicators.length > 0 ? ` (${selectedIndicators.length})` : ""}</span>
           </button>
 
           {/* Compare toggle */}
