@@ -28,15 +28,12 @@ async def llm_health_check() -> dict[str, Any]:
 
 @router.get("/admin/llm")
 async def admin_llm_status(current_user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Owner-only LLM router status & usage details (no secrets)."""
+    """Owner/admin-only LLM router status & usage details (no secrets)."""
     settings = get_settings()
     owner_email = settings.owner_email.strip().lower()
-    if owner_email and current_user.email.lower() != owner_email:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Owner access required.",
-        )
-    if not owner_email and current_user.id != 1:
+    is_admin_role = getattr(current_user, "role", "public") == "admin"
+    is_owner = bool(owner_email and current_user.email.lower() == owner_email)
+    if not is_admin_role and not is_owner and current_user.id != 1:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Owner access required.",

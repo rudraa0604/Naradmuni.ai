@@ -56,6 +56,7 @@ export default function AdminTerminalPage() {
   const [strategies, setStrategies] = useState<StrategyAdminItem[]>([]);
   const [providers, setProviders] = useState<ProviderAdminItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [authBlocked, setAuthBlocked] = useState<"401" | "403" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export default function AdminTerminalPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setAuthBlocked(null);
     try {
       const [fRes, uRes, lRes, sRes, pRes] = await Promise.all([
         fetch(`${API_BASE}/terminal/admin/flags`, { credentials: "include" }),
@@ -71,8 +73,14 @@ export default function AdminTerminalPage() {
         fetch(`${API_BASE}/terminal/admin/strategies`, { credentials: "include" }),
         fetch(`${API_BASE}/terminal/data/admin/providers`, { credentials: "include" }),
       ]);
-      if (fRes.status === 401 || fRes.status === 403) {
-        setError("Admin login required. Promote your account using `python -m app.scripts.make_admin <email>`.");
+      if (fRes.status === 401) {
+        setAuthBlocked("401");
+        setError("Please sign in with an admin account to access the Terminal Admin Console.");
+        return;
+      }
+      if (fRes.status === 403) {
+        setAuthBlocked("403");
+        setError("This account does not have admin access yet. Sign in with an admin account or promote this account using `python -m app.scripts.make_admin <email>`.");
         return;
       }
       if (!fRes.ok || !uRes.ok || !lRes.ok) {
@@ -211,6 +219,33 @@ export default function AdminTerminalPage() {
     return (
       <main className="mx-auto max-w-[1280px] px-4 py-8 text-sm text-slate-600">
         Loading Terminal Admin Console...
+      </main>
+    );
+  }
+
+  if (authBlocked) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <div className="rounded-2xl border border-slate-200 bg-white/95 p-6 shadow-sm">
+          <Shield className="mx-auto h-8 w-8 text-emerald-700" aria-hidden="true" />
+          <h1 className="mt-3 text-xl font-bold text-[#0F172A]">Terminal Admin Console</h1>
+          <p className="mt-2 text-sm text-[#DC2626]">{error}</p>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <Link
+              href="/login"
+              className="inline-flex h-11 items-center rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800"
+            >
+              {authBlocked === "401" ? "Sign in" : "Switch Account"}
+            </Link>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="inline-flex h-11 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
       </main>
     );
   }
