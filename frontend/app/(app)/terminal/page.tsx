@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -858,20 +859,29 @@ export default function TerminalPage() {
               className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[360px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:w-[var(--panel-w)] lg:shadow-none"
             >
               <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
-                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-200">
-                  Narad Muni Intelligence
+                <h2 className="flex items-center gap-2 text-xs font-bold tracking-wide text-slate-100">
+                  <Image
+                    src="/logo-circle.png"
+                    alt="Naradmuni logo"
+                    width={22}
+                    height={22}
+                    className="h-5.5 w-5.5 shrink-0 rounded-full object-cover ring-1 ring-[#F5B942]/70"
+                  />
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-[13px] font-bold text-[#F5B942]">नारदमुनि</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+                      Intelligence
+                    </span>
+                  </span>
                 </h2>
-                <div className="flex items-center gap-1">
-                  <span className="hidden text-[10px] text-slate-500 lg:inline tabular-nums">{panelWidth}px</span>
-                  <button
-                    type="button"
-                    onClick={() => setPanelOpen(false)}
-                    aria-label="Close Intelligence panel"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setPanelOpen(false)}
+                  aria-label="Close Intelligence panel"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
               <div className="flex-1 space-y-3 overflow-y-auto p-3">
                 <IntelligencePanel report={intelligenceReport} alerts={alerts} learnItems={learnItems} />
