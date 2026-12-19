@@ -15,7 +15,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { Maximize2, Minimize2, RotateCcw, Table2 } from "lucide-react";
+import { Eye, EyeOff, Maximize2, Minimize2, RotateCcw, Table2, X } from "lucide-react";
 import {
   normalizeComparePercent,
   toHeikinAshi,
@@ -93,7 +93,11 @@ export function TerminalChart({
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [showTable, setShowTable] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [autoY, setAutoY] = useState(true);
+  const [volRemoved, setVolRemoved] = useState(false);
+  const [volHidden, setVolHidden] = useState(false);
   const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 800, h: height || 400 });
+  const latestVol = candles.length > 0 ? candles[candles.length - 1].volume : 0;
 
   const displayCandles = useMemo(() => {
     return chartType === "heikin_ashi" ? toHeikinAshi(candles) : candles;
@@ -136,11 +140,28 @@ export function TerminalChart({
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
         mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
         autoScale: true,
+        scaleMargins: { top: 0.08, bottom: volRemoved ? 0.06 : 0.22 },
       },
       timeScale: {
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
         timeVisible: true,
         secondsVisible: false,
+      },
+      kineticScroll: {
+        mouse: true,
+        touch: true,
+      },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        mouseWheel: true,
+        pinch: true,
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
       },
     });
     chartRef.current = chart;
@@ -183,16 +204,24 @@ export function TerminalChart({
     }
     mainSeriesRef.current = mainSeries;
 
-    const volSeries = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol" });
-    chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
-    volSeries.setData(
-      candles.map((c) => ({
-        time: toUnixSeconds(c.timestamp) as UTCTimestamp,
-        value: c.volume,
-        color: c.close >= c.open ? "rgba(52, 211, 153, 0.35)" : "rgba(248, 113, 113, 0.35)",
-      }))
-    );
-    volSeriesRef.current = volSeries;
+    if (!volRemoved) {
+      const volSeries = chart.addSeries(HistogramSeries, {
+        priceFormat: { type: "volume" },
+        priceScaleId: "vol",
+        visible: !volHidden,
+      });
+      chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+      volSeries.setData(
+        candles.map((c) => ({
+          time: toUnixSeconds(c.timestamp) as UTCTimestamp,
+          value: c.volume,
+          color: c.close >= c.open ? "rgba(52, 211, 153, 0.35)" : "rgba(248, 113, 113, 0.35)",
+        }))
+      );
+      volSeriesRef.current = volSeries;
+    } else {
+      volSeriesRef.current = null;
+    }
 
     for (const overlay of indicatorOverlays) {
       if (overlay.pane === "separate") continue;
@@ -246,7 +275,73 @@ export function TerminalChart({
       mainSeriesRef.current = null;
       volSeriesRef.current = null;
     };
-  }, [displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime]);
+  }, [displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved, volHidden]);
+
+  // Apply Auto Y / Free Drag Y smoothly without rebuilding chart
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.priceScale("right").applyOptions({ autoScale: autoY });
+  }, [autoY]);
+
+  // Enable true TradingView-style vertical drag panning when user drags UP/DOWN with left click
+  useEffect(() => {
+    const area = chartAreaRef.current;
+    if (!area || activeTool !== "cursor" && activeTool !== "crosshair") return;
+
+    let dragging = false;
+    let lastY = 0;
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || e.pointerType === "touch") return;
+      // Skip dragging over the right price axis (let lightweight-charts scale it natively)
+      const rect = area.getBoundingClientRect();
+      if (e.clientX > rect.right - 68) return;
+      // Skip if user clicked an existing drawing handle/shape
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-draw-idx]") || target?.closest("[data-handle-end]") || target?.closest("[data-vol-legend]")) return;
+      dragging = true;
+      lastY = e.clientY;
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dy = e.clientY - lastY;
+      if (Math.abs(dy) < 2) return;
+      lastY = e.clientY;
+
+      const chart = chartRef.current;
+      const series = mainSeriesRef.current;
+      if (!chart || !series) return;
+
+      const h = area.clientHeight || 360;
+      const priceRange = series.coordinateToPrice(0);
+      const priceBottom = series.coordinateToPrice(h);
+      if (priceRange === null || priceBottom === null) return;
+      const span = priceRange - priceBottom;
+      if (!Number.isFinite(span) || Math.abs(span) < 1e-8) return;
+
+      const deltaPrice = (dy / h) * span;
+      setAutoY(false);
+      chart.priceScale("right").setVisibleRange({
+        from: priceBottom + deltaPrice,
+        to: priceRange + deltaPrice,
+      });
+    };
+
+    const onUp = () => {
+      dragging = false;
+    };
+
+    area.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      area.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, [activeTool, candles.length, showTable]);
 
   useEffect(() => {
     if (!liveCandle || !mainSeriesRef.current || !volSeriesRef.current || chartType === "heikin_ashi") return;
@@ -268,8 +363,9 @@ export function TerminalChart({
   }, [liveCandle, chartType]);
 
   const handleResetView = () => {
-    chartRef.current?.timeScale().fitContent();
+    setAutoY(true);
     chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
+    chartRef.current?.timeScale().fitContent();
   };
 
   const handleToggleFullscreen = () => {
@@ -328,6 +424,31 @@ export function TerminalChart({
         </div>
 
         <div className="flex items-center gap-1">
+          {volRemoved && (
+            <button
+              type="button"
+              onClick={() => {
+                setVolRemoved(false);
+                setVolHidden(false);
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#F5B942]/50 bg-[#F5B942]/10 px-2 text-[11px] font-semibold text-[#F5B942] hover:bg-[#F5B942]/20"
+            >
+              + Vol
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setAutoY((v) => !v)}
+            title="Toggle Auto Y scale vs Free Vertical Drag"
+            aria-pressed={!autoY}
+            className={`inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-semibold transition ${
+              !autoY
+                ? "border-[#F5B942]/60 bg-[#F5B942]/15 text-[#F5B942]"
+                : "border-slate-700/60 text-slate-300 hover:bg-slate-800/60"
+            }`}
+          >
+            {autoY ? "Auto Y" : "Free Y"}
+          </button>
           <button
             type="button"
             onClick={() => setShowTable((v) => !v)}
@@ -392,6 +513,44 @@ export function TerminalChart({
       ) : (
         <div ref={chartAreaRef} className="relative flex-1 min-h-[220px] w-full">
           <div ref={containerRef} className="absolute inset-0 h-full w-full" aria-label={`${symbol} interactive ${chartType} chart`} />
+
+          {/* TradingView-style top-left Volume overlay legend chip (Hide / Remove) */}
+          {!volRemoved && (
+            <div
+              data-vol-legend="1"
+              className={`absolute left-2.5 top-2 z-20 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] backdrop-blur-sm ${
+                isDark
+                  ? "border-slate-700/70 bg-[#0F172A]/85 text-slate-200"
+                  : "border-slate-300 bg-white/85 text-slate-800"
+              }`}
+            >
+              <span className={volHidden ? "font-semibold text-slate-500 line-through" : "font-semibold"}>
+                Vol
+              </span>
+              <span className="tabular-nums text-[10px] text-slate-400">
+                {(tooltip ? tooltip.volume : latestVol).toLocaleString()}
+              </span>
+              <button
+                type="button"
+                onClick={() => setVolHidden((v) => !v)}
+                title={volHidden ? "Show Volume" : "Hide Volume"}
+                aria-label={volHidden ? "Show Volume" : "Hide Volume"}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-700/60 hover:text-white"
+              >
+                {volHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVolRemoved(true)}
+                title="Remove Volume"
+                aria-label="Remove Volume"
+                className="rounded p-0.5 text-slate-400 hover:bg-red-500/20 hover:text-[#F87171]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
           <DrawingLayer
             svgSize={svgSize}
             activeTool={activeTool}
