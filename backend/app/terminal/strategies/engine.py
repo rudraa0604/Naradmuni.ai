@@ -310,3 +310,194 @@ def run_backtest(
         "trades": trades[-50:],
         "disclaimer": EXACT_DISCLAIMER,
     }
+
+
+STRATEGY_OVERLAY_COLORS: dict[str, str] = {
+    "ma_crossover": "#F5B942",
+    "ema_trend_pullback": "#60A5FA",
+    "supertrend": "#34D399",
+    "rsi_mean_reversion": "#A78BFA",
+    "bollinger_mean_reversion": "#94A3B8",
+    "donchian_breakout": "#2DD4BF",
+    "macd_momentum": "#38BDF8",
+    "vwap_reversion": "#FBBF24",
+    "orb_intraday": "#FB923C",
+    "candle_trend_confirm": "#F472B6",
+}
+
+
+def compute_strategy_overlay(
+    candles: list[TerminalCandle],
+    strategy_id: str,
+    *,
+    symbol: str,
+    market: str,
+    timeframe: str,
+) -> dict[str, Any]:
+    """Compute live chart indicator lines + closed-candle directional markers for a strategy.
+
+    Strict anti-repainting: confirmed markers are evaluated only on closed candles (`candles[:-1]`).
+    If the forming latest candle triggers a raw condition, it is tagged `developing`.
+    Strictly SEBI-safe wording: Bullish / Bearish / Neutral (no Buy/Sell wording).
+    """
+    spec = STRATEGY_MAP.get(strategy_id)
+    if spec is None:
+        raise ValueError(f"Unknown strategy '{strategy_id}'.")
+
+    if len(candles) < 30:
+        return {
+            "strategy_id": strategy_id,
+            "strategy_name": spec["name"],
+            "category": spec["category"],
+            "color": STRATEGY_OVERLAY_COLORS.get(strategy_id, "#F5B942"),
+            "status": "insufficient data",
+            "latest_signal": {
+                "label": "Neutral",
+                "marker": "–",
+                "status": "insufficient data",
+                "timestamp": candles[-1].timestamp if candles else None,
+                "price": candles[-1].close if candles else None,
+            },
+            "lines": [],
+            "markers": [],
+            "disclaimer": EXACT_DISCLAIMER,
+        }
+
+    # Evaluate confirmed signals strictly on closed bars (exclude last forming candle)
+    closed_df = candles_to_df(candles[:-1])
+    entries_c, exits_c = _generate_signals(closed_df, strategy_id)
+    ts_closed = closed_df["Timestamp"].astype(str).tolist()
+    closes_c = closed_df["Close"].astype(float).tolist()
+
+    markers: list[dict[str, Any]] = []
+    short_tag = spec["name"].split(" (")[0].split(" ")[0]
+    for i in range(len(closed_df)):
+        if bool(entries_c.iloc[i]):
+            markers.append(
+                {
+                    "timestamp": ts_closed[i],
+                    "direction": "bullish",
+                    "label": "Bullish",
+                    "text": f"▲ {short_tag} Bullish",
+                    "price": round(closes_c[i], 4),
+                    "status": "confirmed",
+                }
+            )
+        elif bool(exits_c.iloc[i]):
+            markers.append(
+                {
+                    "timestamp": ts_closed[i],
+                    "direction": "bearish",
+                    "label": "Bearish",
+                    "text": f"▼ {short_tag} Bearish",
+                    "price": round(closes_c[i], 4),
+                    "status": "confirmed",
+                }
+            )
+
+    # Check if latest forming candle has a developing (unconfirmed) trigger
+    full_df = candles_to_df(candles)
+    ent_f, ext_f = _generate_signals(full_df, strategy_id)
+    dev_dir: str | None = None
+    if bool(ent_f.iloc[-1]):
+        dev_dir = "bullish"
+    elif bool(ext_f.iloc[-1]):
+        dev_dir = "bearish"
+
+    if dev_dir is not None:
+        markers.append(
+            {
+                "timestamp": candles[-1].timestamp,
+                "direction": dev_dir,
+                "label": "Bullish" if dev_dir == "bullish" else "Bearish",
+                "text": f"{'▲' if dev_dir == 'bullish' else '▼'} {short_tag} (developing)",
+                "price": round(float(candles[-1].close), 4),
+                "status": "developing",
+            }
+        )
+
+    # Compute strategy's visual overlay lines on full_df
+    c = full_df["Close"].astype(float)
+    h = full_df["High"].astype(float)
+    l = full_df["Low"].astype(float)
+    v = full_df["Volume"].astype(float)
+    ts_all = full_df["Timestamp"].astype(str).tolist()
+    base_col = STRATEGY_OVERLAY_COLORS.get(strategy_id, "#F5B942")
+
+    def _pts(series: pd.Series) -> list[dict[str, Any]]:
+        return [
+            {"timestamp": ts_all[i], "value": round(float(val), 4)}
+            for i, val in enumerate(series.tolist())
+            if val is not None and not math.isnan(float(val))
+        ]
+
+    lines: list[dict[str, Any]] = []
+    if strategy_id == "ma_crossover":
+        lines.append({"id": f"{strategy_id}-sma20", "label": "SMA20", "color": "#F5B942", "points": _pts(SMAIndicator(c, window=20).sma_indicator())})
+        lines.append({"id": f"{strategy_id}-sma50", "label": "SMA50", "color": "#60A5FA", "points": _pts(SMAIndicator(c, window=50).sma_indicator())})
+    elif strategy_id in ("ema_trend_pullback", "candle_trend_confirm"):
+        lines.append({"id": f"{strategy_id}-ema20", "label": "EMA20", "color": "#60A5FA", "points": _pts(EMAIndicator(c, window=20).ema_indicator())})
+        if strategy_id == "ema_trend_pullback":
+            lines.append({"id": f"{strategy_id}-ema50", "label": "EMA50", "color": "#A78BFA", "points": _pts(EMAIndicator(c, window=50).ema_indicator())})
+    elif strategy_id == "supertrend":
+        st_line, _ = _supertrend(full_df, period=10, multiplier=3.0)
+        lines.append({"id": f"{strategy_id}-st", "label": "Supertrend", "color": "#34D399", "points": _pts(st_line)})
+    elif strategy_id == "bollinger_mean_reversion":
+        bb = BollingerBands(c, window=20, window_dev=2.0)
+        lines.append({"id": f"{strategy_id}-bbu", "label": "BB Upper", "color": "#94A3B8", "points": _pts(bb.bollinger_hband())})
+        lines.append({"id": f"{strategy_id}-bbm", "label": "BB Mid", "color": "#F5B942", "points": _pts(bb.bollinger_mavg())})
+        lines.append({"id": f"{strategy_id}-bbl", "label": "BB Lower", "color": "#94A3B8", "points": _pts(bb.bollinger_lband())})
+    elif strategy_id == "donchian_breakout":
+        lines.append({"id": f"{strategy_id}-dcu", "label": "Donchian 20H", "color": "#2DD4BF", "points": _pts(h.rolling(20).max().shift(1))})
+        lines.append({"id": f"{strategy_id}-dcl", "label": "Donchian 10L", "color": "#F87171", "points": _pts(l.rolling(10).min().shift(1))})
+    elif strategy_id == "vwap_reversion" and (v > 0).any():
+        tp = (h + l + c) / 3.0
+        vwap = (tp * v).cumsum() / v.cumsum().replace(0, np.nan)
+        lines.append({"id": f"{strategy_id}-vwap", "label": "VWAP", "color": "#FBBF24", "points": _pts(vwap)})
+    elif strategy_id == "orb_intraday":
+        lines.append({"id": f"{strategy_id}-orbh", "label": "ORB High", "color": "#FB923C", "points": _pts(h.rolling(3).max().shift(1))})
+        lines.append({"id": f"{strategy_id}-orbm", "label": "ORB Mid", "color": "#94A3B8", "points": _pts(((h.rolling(3).max() + l.rolling(3).min()) / 2.0).shift(1))})
+
+    # Latest confirmed signal for badge + alert pushing
+    confirmed_only = [m for m in markers if m["status"] == "confirmed"]
+    last_confirmed = confirmed_only[-1] if confirmed_only else None
+    if dev_dir is not None:
+        latest_sig = {
+            "label": "Bullish" if dev_dir == "bullish" else "Bearish",
+            "marker": "▲" if dev_dir == "bullish" else "▼",
+            "status": "developing",
+            "timestamp": candles[-1].timestamp,
+            "price": round(float(candles[-1].close), 4),
+        }
+    elif last_confirmed is not None:
+        latest_sig = {
+            "label": last_confirmed["label"],
+            "marker": "▲" if last_confirmed["direction"] == "bullish" else "▼",
+            "status": "confirmed",
+            "timestamp": last_confirmed["timestamp"],
+            "price": last_confirmed["price"],
+        }
+    else:
+        latest_sig = {
+            "label": "Neutral",
+            "marker": "–",
+            "status": "neutral",
+            "timestamp": candles[-2].timestamp,
+            "price": round(float(candles[-2].close), 4),
+        }
+
+    return {
+        "strategy_id": strategy_id,
+        "strategy_name": spec["name"],
+        "category": spec["category"],
+        "color": base_col,
+        "status": "ok",
+        "symbol": symbol.upper(),
+        "market": market,
+        "timeframe": timeframe,
+        "latest_signal": latest_sig,
+        "latest_confirmed": last_confirmed,
+        "lines": lines,
+        "markers": markers[-40:],
+        "disclaimer": EXACT_DISCLAIMER,
+    }

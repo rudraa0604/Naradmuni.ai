@@ -11,8 +11,10 @@ import {
   BarChart3,
   BookOpen,
   Calculator,
+  CandlestickChart,
   ChevronDown,
   ChevronUp,
+  Compass,
   Database,
   GitCompare,
   Moon,
@@ -32,6 +34,8 @@ import {
   computeDataBadgeState,
   getDefaultRangeForTimeframe,
   getSupportedTimeframes,
+  type ActiveStrategyBadge,
+  type ChartMarkerInput,
   type DataState,
   type DrawingItem,
   type OverlaySeriesInput,
@@ -46,6 +50,10 @@ import {
   type IndicatorCatalogItem,
   type SelectedIndicator,
 } from "@/components/terminal/chart/IndicatorPicker";
+import {
+  StrategyPicker,
+  type StrategyCatalogItem,
+} from "@/components/terminal/chart/StrategyPicker";
 import { IndicatorPaneChart } from "@/components/terminal/chart/IndicatorPaneChart";
 import { PatternsSummary, type PatternAnalysisDTO } from "@/components/terminal/PatternsSummary";
 import {
@@ -91,6 +99,32 @@ const BOTTOM_TABS = [
   { id: "health", label: "Data Health", icon: Database },
 ] as const;
 
+interface StrategyOverlayMarkerDTO {
+  timestamp: string;
+  direction: "bullish" | "bearish";
+  label: string;
+  text: string;
+  price: number;
+  status: "confirmed" | "developing";
+}
+
+interface StrategyOverlayDTO {
+  strategy_id: string;
+  strategy_name: string;
+  category: string;
+  color: string;
+  status: string;
+  latest_signal: {
+    label: string;
+    marker: string;
+    status: string;
+    timestamp: string | null;
+    price: number | null;
+  };
+  lines: { id: string; label: string; color: string; points: { timestamp: string; value: number }[] }[];
+  markers: StrategyOverlayMarkerDTO[];
+}
+
 interface SymbolSuggestion {
   symbol: string;
   name: string;
@@ -119,6 +153,8 @@ export default function TerminalPage() {
 
   const [bottomTab, setBottomTab] = useState<(typeof BOTTOM_TABS)[number]["id"]>("scanner");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerHeight, setDrawerHeight] = useState<number>(240);
+  const resizingDrawerRef = useRef(false);
   const [panelOpen, setPanelOpen] = useState(false); // Starts collapsed on mobile; auto-opened on desktop below
   const [panelWidth, setPanelWidth] = useState<number>(320);
   const resizingPanelRef = useRef(false);
@@ -151,6 +187,11 @@ export default function TerminalPage() {
     levels?: Record<string, unknown>;
   }>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [strategyCatalog, setStrategyCatalog] = useState<StrategyCatalogItem[]>([]);
+  const [selectedStrategyIds, setSelectedStrategyIds] = useState<string[]>([]);
+  const [strategyOverlays, setStrategyOverlays] = useState<StrategyOverlayDTO[]>([]);
+  const [strategyPickerOpen, setStrategyPickerOpen] = useState(false);
+  const [showPatternMarkers, setShowPatternMarkers] = useState(true);
   const [patternData, setPatternData] = useState<PatternAnalysisDTO | null>(null);
   const [intelligenceReport, setIntelligenceReport] = useState<IntelligenceReportDTO | null>(null);
   const [alerts, setAlerts] = useState<AlertItemDTO[]>([]);
@@ -158,17 +199,53 @@ export default function TerminalPage() {
 
   const supportedTFs = getSupportedTimeframes(market);
 
-  // Open right Intelligence panel automatically on wide desktop screens only & restore saved width
+  // Open right Intelligence panel automatically on wide desktop screens only & restore saved panel/drawer sizes
   useEffect(() => {
     const t = setTimeout(() => {
       if (typeof window !== "undefined") {
         const savedW = Number(window.localStorage.getItem("narad_terminal_panel_w") || "0");
         if (savedW >= 240 && savedW <= 560) setPanelWidth(savedW);
+        const savedH = Number(window.localStorage.getItem("narad_terminal_drawer_h") || "0");
+        const maxH = Math.max(200, Math.floor(window.innerHeight * 0.7));
+        if (savedH >= 140 && savedH <= maxH) setDrawerHeight(savedH);
         if (window.innerWidth >= 1024) setPanelOpen(true);
       }
     }, 0);
     return () => clearTimeout(t);
   }, []);
+
+  const handleDrawerResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    resizingDrawerRef.current = true;
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
+    const startY = e.clientY;
+    const startH = drawerHeight;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!resizingDrawerRef.current) return;
+      const maxH = Math.max(220, Math.floor(window.innerHeight * 0.7));
+      const next = Math.round(Math.max(140, Math.min(maxH, startH + (startY - ev.clientY))));
+      setDrawerHeight(next);
+    };
+    const onUp = () => {
+      resizingDrawerRef.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setDrawerHeight((h) => {
+        try {
+          window.localStorage.setItem("narad_terminal_drawer_h", String(h));
+        } catch {
+          // ignore
+        }
+        return h;
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
 
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -323,6 +400,55 @@ export default function TerminalPage() {
       .catch(() => {});
   }, []);
 
+  // Load strategy catalog (re-fetches when user role resolves so admin sees all 10 strategies)
+  useEffect(() => {
+    fetch(`${API_BASE}/terminal/backtest/strategies`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setStrategyCatalog(d?.items || []))
+      .catch(() => {});
+  }, [role]);
+
+  // Fetch live chart strategy overlays & refresh Alerts tab with newly confirmed closed-candle signals
+  useEffect(() => {
+    if (selectedStrategyIds.length === 0) {
+      const t = setTimeout(() => setStrategyOverlays([]), 0);
+      return () => clearTimeout(t);
+    }
+    if (loading || candles.length === 0) return;
+    let active = true;
+    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    fetch(`${API_BASE}/terminal/backtest/overlay`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        symbol,
+        market,
+        timeframe,
+        range: rangeKey,
+        strategy_ids: selectedStrategyIds,
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active) return;
+        setStrategyOverlays(d?.items || []);
+        // Pull newly pushed closed-candle strategy alerts into Intelligence -> Alerts tab
+        fetch(`${API_BASE}/terminal/intelligence/alerts?limit=20`, { credentials: "include" })
+          .then((ar) => (ar.ok ? ar.json() : null))
+          .then((ad) => {
+            if (active && ad?.items) setAlerts(ad.items);
+          })
+          .catch(() => {});
+      })
+      .catch(() => {
+        if (active) setStrategyOverlays([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [symbol, market, timeframe, selectedStrategyIds, loading, candles.length]);
+
   // Load Intelligence, Alerts, and Patterns sequentially after candles load (avoids hammering providers)
   useEffect(() => {
     if (loading || candles.length === 0) return;
@@ -428,6 +554,14 @@ export default function TerminalPage() {
     );
   };
 
+  const handleToggleStrategy = (id: string) => {
+    setSelectedStrategyIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 6) return prev;
+      return [...prev, id];
+    });
+  };
+
   const { mainOverlays, separatePanes } = useMemo(() => {
     const main: OverlaySeriesInput[] = [];
     const sep: { id: string; title: string; lines: { key: string; color: string; points: { timestamp: string; value: number }[] }[] }[] = [];
@@ -457,8 +591,66 @@ export default function TerminalPage() {
         });
       }
     }
+    for (const ov of strategyOverlays) {
+      for (const ln of ov.lines || []) {
+        main.push({
+          id: `strat-${ln.id}`,
+          label: ln.label,
+          color: ln.color,
+          pane: "main",
+          points: ln.points,
+        });
+      }
+    }
     return { mainOverlays: main, separatePanes: sep };
-  }, [indicatorResults]);
+  }, [indicatorResults, strategyOverlays]);
+
+  const activeStrategyBadges = useMemo<ActiveStrategyBadge[]>(() => {
+    return strategyOverlays.map((ov) => ({
+      id: ov.strategy_id,
+      name: ov.strategy_name.split(" (")[0],
+      label: ov.latest_signal?.label || "Neutral",
+      marker: ov.latest_signal?.marker || "–",
+      status: ov.latest_signal?.status || "neutral",
+      color: ov.color || "#F5B942",
+    }));
+  }, [strategyOverlays]);
+
+  const chartMarkers = useMemo<ChartMarkerInput[]>(() => {
+    const out: ChartMarkerInput[] = [];
+    for (const ov of strategyOverlays) {
+      for (const m of ov.markers || []) {
+        const isDev = m.status === "developing";
+        out.push({
+          timestamp: m.timestamp,
+          position: m.direction === "bullish" ? "belowBar" : "aboveBar",
+          color: isDev ? "#F5B942" : m.direction === "bullish" ? "#34D399" : "#F87171",
+          shape: m.direction === "bullish" ? "arrowUp" : "arrowDown",
+          text: m.text,
+        });
+      }
+    }
+    if (showPatternMarkers && patternData?.candlestick_patterns?.length) {
+      for (const cs of patternData.candlestick_patterns.slice(-25)) {
+        const isDev = cs.status === "developing";
+        const arrow = cs.direction === "bullish" ? "▲" : cs.direction === "bearish" ? "▼" : "–";
+        out.push({
+          timestamp: cs.timestamp,
+          position: cs.direction === "bullish" ? "belowBar" : "aboveBar",
+          color: isDev
+            ? "#F5B942"
+            : cs.direction === "bullish"
+            ? "#34D399"
+            : cs.direction === "bearish"
+            ? "#F87171"
+            : "#94A3B8",
+          shape: cs.direction === "bullish" ? "arrowUp" : cs.direction === "bearish" ? "arrowDown" : "circle",
+          text: `${arrow} ${cs.pattern}${isDev ? " (dev)" : ""}`,
+        });
+      }
+    }
+    return out;
+  }, [strategyOverlays, patternData, showPatternMarkers]);
 
   const handleAddDrawing = async (d: DrawingItem) => {
     setDrawings((prev) => [...prev, d]);
@@ -704,6 +896,36 @@ export default function TerminalPage() {
             <span>Indicators{selectedIndicators.length > 0 ? ` (${selectedIndicators.length})` : ""}</span>
           </button>
 
+          {/* Live Chart Strategies (multi-select overlay, separate from Backtest) */}
+          <button
+            type="button"
+            onClick={() => setStrategyPickerOpen(true)}
+            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+              selectedStrategyIds.length > 0
+                ? "border-[#F5B942]/60 bg-[#F5B942]/15 text-[#F5B942]"
+                : "border-slate-700 bg-[#131C2E] text-slate-200 hover:bg-slate-800"
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Strategies{selectedStrategyIds.length > 0 ? ` (${selectedStrategyIds.length})` : ""}</span>
+          </button>
+
+          {/* Toggle candlestick pattern labels directly on chart */}
+          <button
+            type="button"
+            onClick={() => setShowPatternMarkers((v) => !v)}
+            aria-pressed={showPatternMarkers}
+            title="Show or hide candlestick pattern names on chart"
+            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+              showPatternMarkers
+                ? "border-[#34D399]/50 bg-[#34D399]/10 text-[#34D399]"
+                : "border-slate-700 bg-[#131C2E] text-slate-300 hover:bg-slate-800"
+            }`}
+          >
+            <CandlestickChart className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Patterns</span>
+          </button>
+
           {/* Compare toggle */}
           <button
             type="button"
@@ -849,6 +1071,9 @@ export default function TerminalPage() {
               onDeleteDrawing={handleDeleteDrawing}
               onDuplicateDrawing={handleDuplicateDrawing}
               indicatorOverlays={mainOverlays}
+              markers={chartMarkers}
+              activeStrategyBadges={activeStrategyBadges}
+              onRemoveStrategy={(id) => setSelectedStrategyIds((prev) => prev.filter((x) => x !== id))}
               loading={loading}
               error={error}
             />
@@ -930,8 +1155,28 @@ export default function TerminalPage() {
         )}
       </div>
 
-      {/* Collapsible bottom drawer (collapsed by default so chart fills screen!) */}
+      {/* Collapsible & drag-resizable bottom drawer */}
       <footer className="shrink-0 border-t border-slate-800 bg-[#0F172A]">
+        {drawerOpen && (
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize bottom drawer (double-click to reset)"
+            title="Drag up/down to resize · Double-click to reset"
+            onPointerDown={handleDrawerResizeStart}
+            onDoubleClick={() => {
+              setDrawerHeight(240);
+              try {
+                window.localStorage.setItem("narad_terminal_drawer_h", "240");
+              } catch {
+                // ignore
+              }
+            }}
+            className="group flex h-2 w-full cursor-row-resize items-center justify-center bg-slate-900/90 transition hover:bg-[#F5B942]/60 active:bg-[#F5B942]"
+          >
+            <span className="h-0.5 w-12 rounded-full bg-slate-500 group-hover:bg-[#0B1220]" />
+          </div>
+        )}
         <div className="no-scrollbar flex h-9 items-center justify-between gap-2 overflow-x-auto px-2">
           <div className="flex shrink-0 items-center gap-0.5" role="tablist" aria-label="Terminal tools">
             {BOTTOM_TABS.map(({ id, label, icon: Icon }) => {
@@ -978,7 +1223,10 @@ export default function TerminalPage() {
         </div>
 
         {drawerOpen && (
-          <div className="h-60 overflow-y-auto border-t border-slate-800 bg-[#131C2E] p-2">
+          <div
+            style={{ height: drawerHeight }}
+            className="overflow-y-auto border-t border-slate-800 bg-[#131C2E] p-2"
+          >
             {bottomTab === "backtest" && (
               <BacktestPanelTerminal symbol={symbol} market={market} timeframe={timeframe} />
             )}
@@ -1016,6 +1264,17 @@ export default function TerminalPage() {
           onToggle={handleToggleIndicator}
           onUpdateParam={handleUpdateIndicatorParam}
           onClose={() => setPickerOpen(false)}
+        />
+      )}
+
+      {strategyPickerOpen && (
+        <StrategyPicker
+          catalog={strategyCatalog}
+          selectedIds={selectedStrategyIds}
+          disclaimer={DISCLAIMER}
+          onToggle={handleToggleStrategy}
+          onClearAll={() => setSelectedStrategyIds([])}
+          onClose={() => setStrategyPickerOpen(false)}
         />
       )}
     </div>

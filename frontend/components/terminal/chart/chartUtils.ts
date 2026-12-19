@@ -36,6 +36,23 @@ export interface OverlaySeriesInput {
   points: { timestamp: string; value: number }[];
 }
 
+export interface ChartMarkerInput {
+  timestamp: string;
+  position: "aboveBar" | "belowBar";
+  color: string;
+  shape: "arrowUp" | "arrowDown" | "circle";
+  text: string;
+}
+
+export interface ActiveStrategyBadge {
+  id: string;
+  name: string;
+  label: string;
+  marker: string;
+  status: string;
+  color: string;
+}
+
 export type DrawingToolType =
   | "trendline"
   | "hline"

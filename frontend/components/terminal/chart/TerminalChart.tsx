@@ -11,8 +11,11 @@ import {
   LineSeries,
   PriceScaleMode,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type SeriesMarker,
+  type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { Eye, EyeOff, Maximize2, Minimize2, RotateCcw, Table2, X } from "lucide-react";
@@ -20,6 +23,8 @@ import {
   normalizeComparePercent,
   toHeikinAshi,
   toUnixSeconds,
+  type ActiveStrategyBadge,
+  type ChartMarkerInput,
   type DrawingItem,
   type OverlaySeriesInput,
   type TerminalChartType,
@@ -45,6 +50,9 @@ interface TerminalChartProps {
   onDeleteDrawing?: (index: number) => void;
   onDuplicateDrawing?: (index: number) => void;
   indicatorOverlays?: OverlaySeriesInput[];
+  markers?: ChartMarkerInput[];
+  activeStrategyBadges?: ActiveStrategyBadge[];
+  onRemoveStrategy?: (id: string) => void;
   loading?: boolean;
   error?: string | null;
   height?: number;
@@ -77,6 +85,9 @@ export function TerminalChart({
   onDeleteDrawing,
   onDuplicateDrawing,
   indicatorOverlays = [],
+  markers = [],
+  activeStrategyBadges = [],
+  onRemoveStrategy,
   loading = false,
   error = null,
   height = 440,
@@ -89,6 +100,8 @@ export function TerminalChart({
   const mainSeriesRef = useRef<ISeriesApi<any> | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const volSeriesRef = useRef<ISeriesApi<any> | null>(null);
+  const markersPluginRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
+  const markersRef = useRef<SeriesMarker<Time>[]>([]);
 
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -222,6 +235,7 @@ export function TerminalChart({
       );
     }
     mainSeriesRef.current = mainSeries;
+    markersPluginRef.current = createSeriesMarkers<Time>(mainSeries, markersRef.current);
 
     if (!volRemoved) {
       const volSeries = chart.addSeries(HistogramSeries, {
@@ -293,12 +307,33 @@ export function TerminalChart({
 
     return () => {
       ro.disconnect();
+      markersPluginRef.current = null;
       chart.remove();
       chartRef.current = null;
       mainSeriesRef.current = null;
       volSeriesRef.current = null;
     };
   }, [symbol, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
+
+  // Update strategy + candlestick pattern markers WITHOUT rebuilding the chart
+  useEffect(() => {
+    const converted: SeriesMarker<Time>[] = markers
+      .map((m) => ({
+        time: toUnixSeconds(m.timestamp) as UTCTimestamp,
+        position: m.position,
+        color: m.color,
+        shape: m.shape,
+        text: m.text,
+      }))
+      .filter((m) => Number.isFinite(Number(m.time)) && Number(m.time) > 0)
+      .sort((a, b) => Number(a.time) - Number(b.time));
+    markersRef.current = converted;
+    try {
+      markersPluginRef.current?.setMarkers(converted);
+    } catch {
+      // ignore invalid/out-of-range marker timestamps safely
+    }
+  }, [markers]);
 
   // True TradingView-style 1:1 vertical drag panning using an immutable snapshot on pointerdown.
   // Keeps the exact price span (to - from) constant so candles NEVER squash or explode!
@@ -534,42 +569,84 @@ export function TerminalChart({
         <div ref={chartAreaRef} className="relative flex-1 min-h-[220px] w-full">
           <div ref={containerRef} className="absolute inset-0 h-full w-full" aria-label={`${symbol} interactive ${chartType} chart`} />
 
-          {/* TradingView-style top-left Volume overlay legend chip (Hide / Remove) */}
-          {!volRemoved && (
-            <div
-              data-vol-legend="1"
-              className={`absolute left-2.5 top-2 z-20 inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] backdrop-blur-sm ${
-                isDark
-                  ? "border-slate-700/70 bg-[#0F172A]/85 text-slate-200"
-                  : "border-slate-300 bg-white/85 text-slate-800"
-              }`}
-            >
-              <span className={volHidden ? "font-semibold text-slate-500 line-through" : "font-semibold"}>
-                Vol
-              </span>
-              <span className="tabular-nums text-[10px] text-slate-400">
-                {(tooltip ? tooltip.volume : latestVol).toLocaleString()}
-              </span>
-              <button
-                type="button"
-                onClick={() => setVolHidden((v) => !v)}
-                title={volHidden ? "Show Volume" : "Hide Volume"}
-                aria-label={volHidden ? "Show Volume" : "Hide Volume"}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-700/60 hover:text-white"
+          {/* TradingView-style top-left overlay legend stack (Vol + Active Strategies) */}
+          <div data-vol-legend="1" className="absolute left-2.5 top-2 z-20 flex flex-col items-start gap-1">
+            {!volRemoved && (
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] backdrop-blur-sm ${
+                  isDark
+                    ? "border-slate-700/70 bg-[#0F172A]/85 text-slate-200"
+                    : "border-slate-300 bg-white/85 text-slate-800"
+                }`}
               >
-                {volHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setVolRemoved(true)}
-                title="Remove Volume"
-                aria-label="Remove Volume"
-                className="rounded p-0.5 text-slate-400 hover:bg-red-500/20 hover:text-[#F87171]"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
+                <span className={volHidden ? "font-semibold text-slate-500 line-through" : "font-semibold"}>
+                  Vol
+                </span>
+                <span className="tabular-nums text-[10px] text-slate-400">
+                  {(tooltip ? tooltip.volume : latestVol).toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVolHidden((v) => !v)}
+                  title={volHidden ? "Show Volume" : "Hide Volume"}
+                  aria-label={volHidden ? "Show Volume" : "Hide Volume"}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-700/60 hover:text-white"
+                >
+                  {volHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVolRemoved(true)}
+                  title="Remove Volume"
+                  aria-label="Remove Volume"
+                  className="rounded p-0.5 text-slate-400 hover:bg-red-500/20 hover:text-[#F87171]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
+            {activeStrategyBadges.map((b) => {
+              const sigColor =
+                b.status === "developing"
+                  ? "text-[#F5B942]"
+                  : b.label === "Bullish"
+                  ? "text-[#34D399]"
+                  : b.label === "Bearish"
+                  ? "text-[#F87171]"
+                  : "text-slate-400";
+              return (
+                <div
+                  key={b.id}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] backdrop-blur-sm ${
+                    isDark
+                      ? "border-slate-700/70 bg-[#0F172A]/85 text-slate-200"
+                      : "border-slate-300 bg-white/85 text-slate-800"
+                  }`}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.color }} />
+                  <span className="font-semibold">{b.name}</span>
+                  <span className={`font-bold ${sigColor}`}>
+                    {b.marker} {b.label}
+                  </span>
+                  <span className="text-[9.5px] text-slate-400">
+                    ({b.status === "developing" ? "dev" : b.status === "confirmed" ? "closed" : b.status})
+                  </span>
+                  {onRemoveStrategy && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStrategy(b.id)}
+                      title={`Remove ${b.name}`}
+                      aria-label={`Remove ${b.name}`}
+                      className="rounded p-0.5 text-slate-400 hover:bg-red-500/20 hover:text-[#F87171]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           <DrawingLayer
             svgSize={svgSize}
