@@ -47,18 +47,53 @@ ALLOWED_DRAWING_TOOLS = {
     "hline",
     "vline",
     "ray",
+    "channel",
     "rect",
+    "circle",
+    "ellipse",
+    "triangle",
     "fib",
+    "fib_ext",
+    "brush",
     "text",
+    "callout",
     "arrow",
+    "price_range",
+    "bullish_box",
+    "bearish_box",
 }
+
+DrawingToolLiteral = Literal[
+    "trendline",
+    "hline",
+    "vline",
+    "ray",
+    "channel",
+    "rect",
+    "circle",
+    "ellipse",
+    "triangle",
+    "fib",
+    "fib_ext",
+    "brush",
+    "text",
+    "callout",
+    "arrow",
+    "price_range",
+    "bullish_box",
+    "bearish_box",
+]
 
 
 class DrawingCreate(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=24)
     market: MarketType = "IN"
     timeframe: str = Field(default="1d", max_length=8)
-    tool: Literal["trendline", "hline", "vline", "ray", "rect", "fib", "text", "arrow"]
+    tool: DrawingToolLiteral
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class DrawingUpdate(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -113,6 +148,36 @@ async def create_drawing(
         payload=body.payload,
     )
     db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {
+        "id": row.id,
+        "symbol": row.symbol,
+        "market": row.market,
+        "timeframe": row.timeframe,
+        "tool": row.tool,
+        "payload": row.payload,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.put("/drawings/{drawing_id}")
+@limiter.limit("60/minute")
+async def update_drawing(
+    drawing_id: int,
+    body: DrawingUpdate,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    row = (
+        db.query(TerminalDrawing)
+        .filter(TerminalDrawing.id == drawing_id, TerminalDrawing.user_id == user.id)
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drawing not found.")
+    row.payload = body.payload
     db.commit()
     db.refresh(row)
     return {

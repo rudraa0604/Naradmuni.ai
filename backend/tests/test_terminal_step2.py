@@ -76,7 +76,23 @@ def test_drawings_crud_per_user_and_symbol():
         assert list2.status_code == 200
         assert len(list2.json()["items"]) == 0
 
-        # u2 cannot delete u1's drawing
+        # u1 updates drawing color/style/position via PUT
+        upd = client.put(
+            f"/api/v1/terminal/data/drawings/{drawing_id}",
+            json={"payload": {"x1": 0.15, "y1": 0.25, "x2": 0.85, "y2": 0.65, "color": "#34D399", "lineWidth": 3, "lineStyle": "dashed"}},
+            cookies={"naradmuni_session": tok1},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["payload"]["color"] == "#34D399"
+
+        # u2 cannot update or delete u1's drawing
+        upd_wrong = client.put(
+            f"/api/v1/terminal/data/drawings/{drawing_id}",
+            json={"payload": {"color": "#F87171"}},
+            cookies={"naradmuni_session": tok2},
+        )
+        assert upd_wrong.status_code == 404
+
         del_wrong = client.delete(f"/api/v1/terminal/data/drawings/{drawing_id}", cookies={"naradmuni_session": tok2})
         assert del_wrong.status_code == 404
 

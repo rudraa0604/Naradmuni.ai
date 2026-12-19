@@ -36,18 +36,42 @@ export interface OverlaySeriesInput {
   points: { timestamp: string; value: number }[];
 }
 
+export type DrawingToolType =
+  | "trendline"
+  | "hline"
+  | "vline"
+  | "ray"
+  | "channel"
+  | "rect"
+  | "circle"
+  | "ellipse"
+  | "triangle"
+  | "fib"
+  | "fib_ext"
+  | "brush"
+  | "text"
+  | "callout"
+  | "arrow"
+  | "price_range"
+  | "bullish_box"
+  | "bearish_box";
+
 export interface DrawingItem {
   id?: number;
-  tool: "trendline" | "hline" | "vline" | "ray" | "rect" | "fib" | "text" | "arrow";
+  clientId?: string;
+  tool: DrawingToolType;
   payload: {
     x1?: number;
     y1?: number;
     x2?: number;
     y2?: number;
+    points?: [number, number][];
     price?: number;
     time?: string;
     label?: string;
     color?: string;
+    lineWidth?: number;
+    lineStyle?: "solid" | "dashed" | "dotted";
   };
 }
 

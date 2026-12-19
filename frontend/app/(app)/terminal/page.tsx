@@ -7,32 +7,23 @@ import dynamic from "next/dynamic";
 import {
   Activity,
   ArrowLeft,
-  ArrowUpRight,
   BarChart3,
   BookOpen,
   Calculator,
   ChevronDown,
   ChevronUp,
-  Crosshair,
   Database,
   GitCompare,
-  Layers,
-  Minus,
   Moon,
-  MousePointer,
-  MoveUpRight,
   PanelRightClose,
   PanelRightOpen,
   Search,
-  SeparatorVertical,
   Shield,
   SlidersHorizontal,
-  Square,
   Sun,
-  TrendingUp,
-  Type,
   X,
 } from "lucide-react";
+import { DrawingToolbar, type ActiveChartTool } from "@/components/terminal/chart/DrawingToolbar";
 
 import { ServerWakingBanner } from "@/components/terminal/ServerWakingBanner";
 import {
@@ -98,19 +89,6 @@ const BOTTOM_TABS = [
   { id: "health", label: "Data Health", icon: Database },
 ] as const;
 
-const TOOL_BUTTONS = [
-  { id: "cursor", label: "Cursor", icon: MousePointer },
-  { id: "crosshair", label: "Crosshair", icon: Crosshair },
-  { id: "trendline", label: "Trendline", icon: TrendingUp },
-  { id: "hline", label: "Horizontal Line", icon: Minus },
-  { id: "vline", label: "Vertical Line", icon: SeparatorVertical },
-  { id: "ray", label: "Ray", icon: MoveUpRight },
-  { id: "rect", label: "Rectangle", icon: Square },
-  { id: "fib", label: "Fibonacci", icon: Layers },
-  { id: "text", label: "Text", icon: Type },
-  { id: "arrow", label: "Arrow", icon: ArrowUpRight },
-] as const;
-
 interface SymbolSuggestion {
   symbol: string;
   name: string;
@@ -142,7 +120,8 @@ export default function TerminalPage() {
   const [panelOpen, setPanelOpen] = useState(false); // Starts collapsed on mobile; auto-opened on desktop below
   const [panelWidth, setPanelWidth] = useState<number>(320);
   const resizingPanelRef = useRef(false);
-  const [activeTool, setActiveTool] = useState<string>("cursor");
+  const [activeTool, setActiveTool] = useState<ActiveChartTool>("cursor");
+  const [drawingsHidden, setDrawingsHidden] = useState(false);
   const [role, setRole] = useState<string>("anonymous");
 
   const [candles, setCandles] = useState<TerminalCandleDTO[]>([]);
@@ -494,6 +473,40 @@ export default function TerminalPage() {
     }
   };
 
+  const handleUpdateDrawing = (index: number, next: DrawingItem) => {
+    setDrawings((prev) => prev.map((item, i) => (i === index ? next : item)));
+    if (role !== "anonymous" && typeof next.id === "number") {
+      fetch(`${API_BASE}/terminal/data/drawings/${next.id}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: next.payload }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleDeleteDrawing = (index: number) => {
+    const target = drawings[index];
+    setDrawings((prev) => prev.filter((_, i) => i !== index));
+    if (role !== "anonymous" && target && typeof target.id === "number") {
+      fetch(`${API_BASE}/terminal/data/drawings/${target.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      }).catch(() => {});
+    }
+  };
+
+  const handleDuplicateDrawing = (index: number) => {
+    const src = drawings[index];
+    if (!src) return;
+    const shifted: DrawingItem["payload"] = { ...src.payload };
+    if (typeof shifted.x1 === "number") shifted.x1 = Math.min(0.95, shifted.x1 + 0.03);
+    if (typeof shifted.y1 === "number") shifted.y1 = Math.min(0.95, shifted.y1 + 0.03);
+    if (typeof shifted.x2 === "number") shifted.x2 = Math.min(0.98, shifted.x2 + 0.03);
+    if (typeof shifted.y2 === "number") shifted.y2 = Math.min(0.98, shifted.y2 + 0.03);
+    void handleAddDrawing({ tool: src.tool, payload: shifted });
+  };
+
   const handleUndoDrawing = async () => {
     const last = drawings[drawings.length - 1];
     if (!last) return;
@@ -766,26 +779,16 @@ export default function TerminalPage() {
 
       {/* Main full-viewport workspace */}
       <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden sm:flex-row">
-        {/* Drawing toolbar (vertical left rail on desktop/tablet, compact horizontal strip on mobile) */}
-        <aside
-          aria-label="Drawing tools"
-          className="no-scrollbar flex shrink-0 flex-row items-center gap-1 overflow-x-auto border-b border-slate-800 bg-[#0F172A] px-2 py-1 sm:w-11 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-0 sm:py-1.5"
-        >
-          {TOOL_BUTTONS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveTool(id)}
-              title={label}
-              aria-label={label}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
-                activeTool === id ? "bg-[#F5B942]/20 text-[#F5B942]" : "text-slate-400 hover:bg-slate-800 hover:text-white"
-              }`}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ))}
-        </aside>
+        {/* TradingView-style slide/flyout drawing toolbar */}
+        <DrawingToolbar
+          activeTool={activeTool}
+          onSelectTool={setActiveTool}
+          drawingsCount={drawings.length}
+          drawingsHidden={drawingsHidden}
+          onToggleHideAll={() => setDrawingsHidden((v) => !v)}
+          onUndo={() => void handleUndoDrawing()}
+          onClearAll={() => void handleClearDrawings()}
+        />
 
         {/* Center chart filling 100% remaining viewport */}
         <section className="flex flex-1 min-w-0 min-h-0 flex-col p-1.5">
@@ -802,9 +805,11 @@ export default function TerminalPage() {
               logScale={logScale}
               activeTool={activeTool}
               drawings={drawings}
+              drawingsHidden={drawingsHidden}
               onAddDrawing={(d) => void handleAddDrawing(d)}
-              onUndoDrawing={() => void handleUndoDrawing()}
-              onClearDrawings={() => void handleClearDrawings()}
+              onUpdateDrawing={handleUpdateDrawing}
+              onDeleteDrawing={handleDeleteDrawing}
+              onDuplicateDrawing={handleDuplicateDrawing}
               indicatorOverlays={mainOverlays}
               loading={loading}
               error={error}
