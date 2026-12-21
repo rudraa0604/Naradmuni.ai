@@ -476,22 +476,28 @@ export default function TerminalPage() {
         if (active) setAlerts([]);
       });
 
-    fetch(
-      `${API_BASE}/terminal/patterns/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
-      { credentials: "include" }
-    )
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active) setPatternData(d || null);
-      })
-      .catch(() => {
+    if (role !== "anonymous") {
+      fetch(
+        `${API_BASE}/terminal/patterns/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+        { credentials: "include" }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active) setPatternData(d || null);
+        })
+        .catch(() => {
+          if (active) setPatternData(null);
+        });
+    } else {
+      setTimeout(() => {
         if (active) setPatternData(null);
-      });
+      }, 0);
+    }
 
     return () => {
       active = false;
     };
-  }, [symbol, market, timeframe, loading, candles.length]);
+  }, [symbol, market, timeframe, loading, candles.length, role]);
 
   useEffect(() => {
     fetch(`${API_BASE}/terminal/intelligence/learn`, { credentials: "include" })
@@ -1244,8 +1250,8 @@ export default function TerminalPage() {
             <span className="h-0.5 w-12 rounded-full bg-slate-500 group-hover:bg-[#0B1220]" />
           </div>
         )}
-        <div className="no-scrollbar flex h-9 items-center justify-between gap-2 overflow-x-auto px-2">
-          <div className="flex shrink-0 items-center gap-0.5" role="tablist" aria-label="Terminal tools">
+        <div className="flex h-9 items-center justify-between gap-2 px-2">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" role="tablist" aria-label="Terminal tools">
             {BOTTOM_TABS.map(({ id, label, icon: Icon }) => {
               const active = drawerOpen && bottomTab === id;
               return (
@@ -1262,7 +1268,7 @@ export default function TerminalPage() {
                       setDrawerOpen(true);
                     }
                   }}
-                  className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition ${
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition ${
                     active ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
                   }`}
                 >
@@ -1282,7 +1288,7 @@ export default function TerminalPage() {
               type="button"
               onClick={() => setDrawerOpen((v) => !v)}
               aria-label={drawerOpen ? "Collapse bottom drawer" : "Expand bottom drawer"}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800"
             >
               {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
             </button>

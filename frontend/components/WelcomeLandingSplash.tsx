@@ -95,7 +95,7 @@ export function WelcomeLandingSplash() {
       aria-modal="true"
       aria-label="Naradmuni AI Welcome Landing"
       onClick={handleBackdropOrCardTap}
-      className={`fixed inset-0 z-50 flex cursor-pointer items-center justify-center overflow-y-auto bg-gradient-to-br from-emerald-950/60 via-slate-900/45 to-amber-950/55 p-4 backdrop-blur-2xl transition-opacity duration-300 ${
+      className={`fixed inset-0 z-50 flex cursor-pointer items-center justify-center overflow-x-hidden overflow-y-auto bg-gradient-to-br from-emerald-950/60 via-slate-900/45 to-amber-950/55 p-4 backdrop-blur-2xl transition-opacity duration-300 ${
         closing ? "opacity-0" : "opacity-100"
       }`}
     >
@@ -144,7 +144,7 @@ export function WelcomeLandingSplash() {
 
           <button
             type="button"
-            onClick={enterHome}
+            onClick={dismiss}
             aria-label="Close welcome landing screen"
             className="btn-secondary !h-9 !w-9 !rounded-full !p-0 text-slate-600"
           >
