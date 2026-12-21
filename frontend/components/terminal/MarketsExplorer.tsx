@@ -105,11 +105,18 @@ export function MarketsExplorer({
   const isSearching = query.trim().length > 0;
 
   return (
-    <div
-      role="dialog"
-      aria-label="Markets & Options Explorer"
-      className="fixed inset-y-0 left-0 z-40 flex w-[86vw] max-w-[300px] flex-col border-r border-slate-700 bg-[#0F172A] text-slate-100 shadow-2xl sm:absolute sm:left-12 sm:top-0 sm:bottom-0 sm:w-72"
-    >
+    <>
+      <button
+        type="button"
+        aria-label="Close Markets Explorer backdrop"
+        onClick={onClose}
+        className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] sm:hidden"
+      />
+      <div
+        role="dialog"
+        aria-label="Markets & Options Explorer"
+        className="fixed inset-y-0 left-0 z-40 flex w-[86vw] max-w-[300px] flex-col border-r border-slate-700 bg-[#0F172A] text-slate-100 shadow-2xl sm:absolute sm:left-12 sm:top-0 sm:bottom-0 sm:w-72"
+      >
       {/* Header */}
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
         <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#F5B942]">
@@ -241,5 +248,6 @@ export function MarketsExplorer({
         })}
       </div>
     </div>
+    </>
   );
 }

@@ -79,31 +79,31 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-emerald-900/15 bg-white/80 backdrop-blur-xl shadow-[0_6px_28px_-10px_rgba(6,78,59,0.12)]">
-        <div className="mx-auto flex h-14 sm:h-16 w-full max-w-[1280px] items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
+        <div className="mx-auto flex h-14 sm:h-16 w-full max-w-[1440px] items-center justify-between gap-1 sm:gap-2 lg:gap-2.5 px-2 sm:px-3 xl:px-4">
           {/* Brand */}
           <Link
             href="/"
-            className="notranslate group flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2 text-[15px] sm:text-lg font-bold text-slate-900"
+            className="notranslate group flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2 text-[14px] sm:text-base xl:text-lg font-bold text-slate-900"
           >
-            <span className="relative flex h-7 w-7 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full shadow-[0_0_16px_rgba(245,158,11,0.42)] ring-2 ring-amber-400/75 transition group-hover:scale-105 group-hover:shadow-[0_0_24px_rgba(5,150,105,0.45)]">
+            <span className="relative flex h-7 w-7 sm:h-8 sm:w-8 xl:h-10 xl:w-10 shrink-0 items-center justify-center rounded-full shadow-[0_0_16px_rgba(245,158,11,0.42)] ring-2 ring-amber-400/75 transition group-hover:scale-105 group-hover:shadow-[0_0_24px_rgba(5,150,105,0.45)]">
               <Image
                 src="/logo-circle.png"
                 alt="Naradmuni AI logo"
                 width={40}
                 height={40}
-                className="h-7 w-7 sm:h-10 sm:w-10 rounded-full object-cover"
+                className="h-7 w-7 sm:h-8 sm:w-8 xl:h-10 xl:w-10 rounded-full object-cover"
                 priority
               />
             </span>
-            <span className="truncate">
+            <span className="truncate whitespace-nowrap">
               Naradmuni<span className="text-emerald-700">.ai</span>
             </span>
           </Link>
 
-          {/* Curved-Notch Tab Bar matching user reference design, harmonized to emerald-gold theme */}
+          {/* Curved-Notch Tab Bar harmonized to emerald-gold theme — fits cleanly from 1024px laptops up to widescreens */}
           <nav
             aria-label="Primary"
-            className="relative hidden items-start self-stretch lg:flex"
+            className="relative hidden min-w-0 items-start self-stretch lg:flex"
           >
             {/* Left concave outer curve wing */}
             <svg
@@ -111,12 +111,12 @@ export function Navbar() {
               width="24"
               height="24"
               viewBox="0 0 24 24"
-              className="mt-0 shrink-0 text-[#0B2E26] drop-shadow-[0_4px_8px_rgba(4,120,87,0.15)]"
+              className="mt-0 hidden h-5 w-5 shrink-0 text-[#0B2E26] drop-shadow-[0_4px_8px_rgba(4,120,87,0.15)] xl:block 2xl:h-6 2xl:w-6"
             >
               <path d="M0,0 L24,0 L24,24 C24,10 14,0 0,0 Z" fill="currentColor" />
             </svg>
 
-            <div className="flex h-[54px] items-center gap-1 rounded-b-[26px] border-x border-b border-emerald-400/30 bg-[#0B2E26] px-2.5 shadow-[0_12px_28px_-8px_rgba(4,120,87,0.35)]">
+            <div className="flex h-[48px] items-center gap-0.5 rounded-b-[20px] border-x border-b border-emerald-400/30 bg-[#0B2E26] px-2 shadow-[0_12px_28px_-8px_rgba(4,120,87,0.35)] xl:h-[52px] xl:rounded-b-[24px] xl:px-2 2xl:h-[54px] 2xl:gap-1 2xl:rounded-b-[26px] 2xl:px-2.5">
               {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
                 const active = exact ? pathname === "/" : Boolean(pathname?.startsWith(href));
                 const isGranth = href === "/granth";
@@ -124,8 +124,10 @@ export function Navbar() {
                   <Link
                     key={href}
                     href={href}
-                    className={`inline-flex h-10 items-center gap-1.5 rounded-full text-xs font-semibold transition-all duration-200 ${
-                      isGranth ? "px-3 xl:px-3.5 ring-1 ring-amber-400/45" : "px-2.5 xl:px-3"
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full text-[11px] font-semibold transition-all duration-200 xl:h-9 xl:text-[11.5px] 2xl:h-10 2xl:gap-1.5 2xl:text-xs ${
+                      isGranth
+                        ? "px-2 ring-1 ring-amber-400/45 2xl:px-3"
+                        : "px-2 xl:px-2 2xl:px-2.5"
                     } ${
                       active
                         ? "bg-emerald-700 text-white shadow-[0_0_20px_rgba(16,185,129,0.45)]"
@@ -138,10 +140,10 @@ export function Navbar() {
                         alt=""
                         width={24}
                         height={24}
-                        className="h-6 w-6 shrink-0 rounded-full object-cover scale-[1.06] ring-1 ring-amber-300"
+                        className="h-4.5 w-4.5 shrink-0 rounded-full object-cover scale-[1.06] ring-1 ring-amber-300 xl:h-5 xl:w-5 2xl:h-6 2xl:w-6"
                       />
                     ) : (
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <Icon className="hidden h-3 w-3 shrink-0 xl:block 2xl:h-3.5 2xl:w-3.5" aria-hidden="true" />
                     )}
                     <span>{label}</span>
                   </Link>
@@ -155,7 +157,7 @@ export function Navbar() {
               width="24"
               height="24"
               viewBox="0 0 24 24"
-              className="mt-0 shrink-0 text-[#0B2E26] drop-shadow-[0_4px_8px_rgba(4,120,87,0.15)]"
+              className="mt-0 hidden h-5 w-5 shrink-0 text-[#0B2E26] drop-shadow-[0_4px_8px_rgba(4,120,87,0.15)] xl:block 2xl:h-6 2xl:w-6"
             >
               <path d="M0,0 L24,0 C10,0 0,10 0,24 Z" fill="currentColor" />
             </svg>
@@ -166,13 +168,13 @@ export function Navbar() {
             aria-label="Tablet Navigation"
             className="no-scrollbar hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto px-1 md:flex lg:hidden"
           >
-            {NAV_ITEMS.slice(1).map(({ href, label, icon: Icon }) => {
-              const active = pathname?.startsWith(href);
+            {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
+              const active = exact ? pathname === "/" : Boolean(pathname?.startsWith(href));
               return (
                 <Link
                   key={href}
                   href={href}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold transition ${
                     active
                       ? "bg-emerald-700 text-white shadow-sm"
                       : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
@@ -186,7 +188,7 @@ export function Navbar() {
           </nav>
 
           {/* Right side: Gold Rush EN | हिं + Starlight Day/Night + Account */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 xl:gap-2">
             {/* Gold Rush Language Pill + All-Language dropdown */}
             <div className="relative flex items-center gap-0.5 sm:gap-1 rounded-full border border-amber-400/45 bg-[#0B2E26] p-0.5 sm:p-1 shadow-[0_4px_16px_-4px_rgba(217,119,6,0.28)]">
               <button
@@ -272,10 +274,11 @@ export function Navbar() {
             <Link
               href="/login"
               aria-label="Account & Voice Settings"
-              className="inline-flex h-7 w-7 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white/95 p-0 sm:px-3.5 text-xs font-semibold text-slate-900 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/70"
+              title="Account & Voice Settings"
+              className="inline-flex h-8 w-8 2xl:h-10 2xl:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white/95 p-0 2xl:px-3.5 text-xs font-semibold text-slate-900 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/70"
             >
-              <User className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-700" aria-hidden="true" />
-              <span className="hidden sm:inline">Account</span>
+              <User className="h-3.5 w-3.5 2xl:h-4 2xl:w-4 text-emerald-700" aria-hidden="true" />
+              <span className="hidden 2xl:inline whitespace-nowrap">Account</span>
             </Link>
           </div>
         </div>

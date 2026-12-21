@@ -454,26 +454,30 @@ export function TerminalChart({
 
   return (
     <div ref={wrapperRef} className={`relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border ${isDark ? "border-slate-800 bg-[#0B1220]" : "border-slate-200 bg-white"}`}>
-      <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
-        <div className="flex flex-wrap items-center gap-3 tabular-nums">
-          <span className="font-bold">{symbol}</span>
+      <div className={`flex flex-wrap items-center justify-between gap-1.5 border-b px-2 py-1 text-[10.5px] sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[11px] ${isDark ? "border-slate-800 text-slate-300" : "border-slate-200 text-slate-700"}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums sm:gap-x-3">
+          <span className="font-bold text-white">{symbol}</span>
           {tooltip ? (
             <>
-              <span>{tooltip.time} UTC</span>
+              <span className="hidden sm:inline">{tooltip.time} UTC</span>
               <span>O: {tooltip.open.toFixed(2)}</span>
               <span>H: {tooltip.high.toFixed(2)}</span>
               <span>L: {tooltip.low.toFixed(2)}</span>
               <span className={tooltip.close >= tooltip.open ? "text-[#34D399]" : "text-[#F87171]"}>
                 C: {tooltip.close.toFixed(2)} {currency}
               </span>
-              <span>Vol: {tooltip.volume.toLocaleString()}</span>
+              <span className="hidden md:inline">Vol: {tooltip.volume.toLocaleString()}</span>
             </>
           ) : (
-            <span className="text-slate-400">Hover chart for OHLCV · Click any drawing in Cursor mode to edit/move</span>
+            <span className="truncate text-slate-400">
+              <span className="sm:hidden">Tap chart for OHLC</span>
+              <span className="hidden sm:inline">Hover chart for OHLCV · Click any drawing in Cursor mode to edit/move</span>
+            </span>
           )}
           {drawingActive && (
-            <span className="rounded bg-[#F5B942]/20 px-2 py-0.5 font-semibold text-[#F5B942]">
-              Active Tool: {activeTool} (drag or click · Esc to cancel)
+            <span className="rounded bg-[#F5B942]/20 px-1.5 py-0.5 font-semibold text-[#F5B942]">
+              {activeTool}
+              <span className="hidden sm:inline"> (drag or click · Esc to cancel)</span>
             </span>
           )}
         </div>
@@ -496,7 +500,7 @@ export function TerminalChart({
             onClick={() => setAutoY((v) => !v)}
             title="Toggle Auto Y scale vs Free Vertical Drag"
             aria-pressed={!autoY}
-            className={`inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-semibold transition ${
+            className={`inline-flex h-6 sm:h-7 items-center rounded-md border px-1.5 sm:px-2 text-[10px] sm:text-[11px] font-semibold transition ${
               !autoY
                 ? "border-[#F5B942]/60 bg-[#F5B942]/15 text-[#F5B942]"
                 : "border-slate-700/60 text-slate-300 hover:bg-slate-800/60"
@@ -509,7 +513,7 @@ export function TerminalChart({
             onClick={() => setShowTable((v) => !v)}
             title="Toggle text summary table"
             aria-label="Toggle accessible table view"
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-700/60 px-2 text-[11px] hover:bg-slate-800/60"
+            className="inline-flex h-6 sm:h-7 items-center gap-1 rounded-md border border-slate-700/60 px-1.5 sm:px-2 text-[10px] sm:text-[11px] hover:bg-slate-800/60"
           >
             <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{showTable ? "Chart" : "Table"}</span>
@@ -519,7 +523,7 @@ export function TerminalChart({
             onClick={handleResetView}
             title="Reset zoom"
             aria-label="Reset chart zoom"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/60 hover:bg-slate-800/60"
+            className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-700/60 hover:bg-slate-800/60"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -528,7 +532,7 @@ export function TerminalChart({
             onClick={handleToggleFullscreen}
             title="Fullscreen"
             aria-label="Toggle fullscreen chart"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/60 hover:bg-slate-800/60"
+            className="inline-flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-slate-700/60 hover:bg-slate-800/60"
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>

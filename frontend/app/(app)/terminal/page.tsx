@@ -778,92 +778,133 @@ export default function TerminalPage() {
       : "border-slate-600 bg-slate-800 text-[#94A3B8]";
 
   return (
-    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#0B1220] text-slate-100">
+    <div className="flex h-[100dvh] w-full max-w-full flex-col overflow-hidden bg-[#0B1220] text-slate-100">
       <ServerWakingBanner onReady={loadCandles} />
 
-      {/* TradingView-style sleek single-row Top Bar */}
-      <header className="no-scrollbar flex h-12 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-800 bg-[#0F172A] px-2">
-        <div className="flex shrink-0 items-center gap-1.5">
-          {/* Clear Back button to exit Terminal */}
-          <button
-            type="button"
-            onClick={handleExit}
-            aria-label="Exit Terminal and go back"
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 text-xs font-semibold text-slate-200 hover:border-[#F5B942]/60 hover:text-white"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
-            <span className="hidden sm:inline">Back</span>
-          </button>
-
-          {/* Symbol search */}
-          <div className="relative">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                commitSearchSymbol(searchInput);
-              }}
-              className="flex h-9 items-center rounded-lg border border-slate-700 bg-[#131C2E] px-2.5"
+      {/* Responsive Header: 2 neat compact rows on mobile/tablet, sleek single-row TradingView bar on laptop/desktop */}
+      <header className="shrink-0 border-b border-slate-800 bg-[#0F172A] px-2 py-1 xl:flex xl:h-12 xl:items-center xl:justify-between xl:gap-2 xl:py-0">
+        {/* Row 1 (mobile/tablet): Back · Search · Market · Badge · Admin · Intelligence */}
+        <div className="flex items-center justify-between gap-1.5 xl:min-w-0 xl:flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleExit}
+              aria-label="Exit Terminal and go back"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-xs font-semibold text-slate-200 hover:border-[#F5B942]/60 hover:text-white xl:h-9 xl:px-2.5"
             >
-              <Search className="mr-1.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              <input
-                type="text"
-                value={searchInput}
-                onFocus={() => setShowSuggestions(true)}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                onChange={(e) => {
-                  setSearchInput(e.target.value.toUpperCase());
-                  setShowSuggestions(true);
+              <ArrowLeft className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+
+            <div className="relative min-w-0">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  commitSearchSymbol(searchInput);
                 }}
-                aria-label="Terminal symbol search"
-                placeholder="NIFTY, RELIANCE.NS..."
-                className="w-24 bg-transparent text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none sm:w-32"
-              />
-            </form>
-            {showSuggestions && suggestions.length > 0 && (
-              <ul className="fixed left-12 top-12 z-50 max-h-60 w-64 overflow-auto rounded-xl border border-slate-700 bg-[#131C2E] p-1 shadow-2xl">
-                {suggestions.map((s) => (
-                  <li key={`${s.market}-${s.symbol}`}>
-                    <button
-                      type="button"
-                      onMouseDown={(ev) => {
-                        ev.preventDefault();
-                        commitSearchSymbol(s.symbol, s.market);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
-                    >
-                      <span className="font-semibold text-white">{s.symbol}</span>
-                      <span className="ml-2 truncate text-slate-400">{s.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Market switch */}
-          <div className="flex items-center rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Market selector">
-            {MARKETS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => switchMarket(m.id, m.defaultSymbol)}
-                className={`h-7 rounded-md px-2 text-[11px] font-bold transition ${
-                  market === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
-                }`}
+                className="flex h-8 items-center rounded-lg border border-slate-700 bg-[#131C2E] px-2 xl:h-9 xl:px-2.5"
               >
-                {m.label}
-              </button>
-            ))}
+                <Search className="mr-1 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                  onChange={(e) => {
+                    setSearchInput(e.target.value.toUpperCase());
+                    setShowSuggestions(true);
+                  }}
+                  aria-label="Terminal symbol search"
+                  placeholder="Search..."
+                  className="w-20 bg-transparent text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none sm:w-28 xl:w-28 2xl:w-32"
+                />
+              </form>
+              {showSuggestions && suggestions.length > 0 && (
+                <ul className="fixed left-2 right-2 top-12 z-50 max-h-60 overflow-auto rounded-xl border border-slate-700 bg-[#131C2E] p-1 shadow-2xl sm:left-12 sm:right-auto sm:w-64">
+                  {suggestions.map((s) => (
+                    <li key={`${s.market}-${s.symbol}`}>
+                      <button
+                        type="button"
+                        onMouseDown={(ev) => {
+                          ev.preventDefault();
+                          commitSearchSymbol(s.symbol, s.market);
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
+                      >
+                        <span className="font-semibold text-white">{s.symbol}</span>
+                        <span className="ml-2 truncate text-slate-400">{s.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Market selector">
+              {MARKETS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => switchMarket(m.id, m.defaultSymbol)}
+                  className={`h-7 rounded-md px-1.5 text-[10.5px] font-bold transition xl:px-2 xl:text-[11px] ${
+                    market === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Timeframes */}
-          <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Timeframe selector">
+          {/* Mobile/Tablet compact right action icons */}
+          <div className="flex shrink-0 items-center gap-1 xl:hidden">
+            <span className={`hidden h-7 items-center whitespace-nowrap rounded-full border px-2 text-[10px] font-bold sm:inline-flex ${badgeStyle}`}>
+              {badgeState}
+            </span>
+            <span
+              title={`${badgeState} · ${source}`}
+              className={`inline-flex h-2.5 w-2.5 rounded-full sm:hidden ${
+                badgeState === "LIVE"
+                  ? "bg-[#34D399]"
+                  : badgeState === "DELAYED"
+                  ? "bg-[#F5B942]"
+                  : badgeState === "UNAVAILABLE"
+                  ? "bg-[#F87171]"
+                  : "bg-slate-400"
+              }`}
+            />
+            {role === "admin" && (
+              <Link
+                href="/admin/terminal"
+                aria-label="Admin console"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F5B942]/50 bg-[#131C2E] text-[#F5B942]"
+              >
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setPanelOpen((v) => !v)}
+              aria-label={panelOpen ? "Hide Intelligence panel" : "Show Intelligence panel"}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold ${
+                panelOpen ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-200"
+              }`}
+            >
+              {panelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">AI</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2 (mobile/tablet scrollable strip) -> inline on xl desktop */}
+        <div className="no-scrollbar mt-1 flex items-center gap-1 overflow-x-auto border-t border-slate-800/70 pt-1 xl:mt-0 xl:border-t-0 xl:pt-0 xl:gap-1.5">
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Timeframe selector">
             {supportedTFs.map((tf) => (
               <button
                 key={tf}
                 type="button"
                 onClick={() => setTimeframe(tf)}
-                className={`h-7 rounded-md px-1.5 text-[11px] font-semibold tabular-nums transition ${
+                className={`h-7 rounded-md px-1.5 text-[10.5px] font-semibold tabular-nums transition xl:text-[11px] ${
                   timeframe === tf ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -872,12 +913,11 @@ export default function TerminalPage() {
             ))}
           </div>
 
-          {/* Chart type */}
           <select
             value={chartType}
             onChange={(e) => setChartType(e.target.value as TerminalChartType)}
             aria-label="Chart type"
-            className="h-9 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-[11px] font-semibold text-white focus:outline-none"
+            className="h-8 shrink-0 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-[11px] font-semibold text-white focus:outline-none xl:h-9"
           >
             {CHART_TYPES.map((ct) => (
               <option key={ct.id} value={ct.id}>
@@ -886,21 +926,19 @@ export default function TerminalPage() {
             ))}
           </select>
 
-          {/* Indicators */}
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-800"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-[11px] font-semibold text-slate-200 hover:bg-slate-800 xl:h-9 xl:px-2.5"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[#F5B942]" aria-hidden="true" />
             <span>Indicators{selectedIndicators.length > 0 ? ` (${selectedIndicators.length})` : ""}</span>
           </button>
 
-          {/* Live Chart Strategies (multi-select overlay, separate from Backtest) */}
           <button
             type="button"
             onClick={() => setStrategyPickerOpen(true)}
-            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition xl:h-9 xl:px-2.5 ${
               selectedStrategyIds.length > 0
                 ? "border-[#F5B942]/60 bg-[#F5B942]/15 text-[#F5B942]"
                 : "border-slate-700 bg-[#131C2E] text-slate-200 hover:bg-slate-800"
@@ -910,13 +948,12 @@ export default function TerminalPage() {
             <span>Strategies{selectedStrategyIds.length > 0 ? ` (${selectedStrategyIds.length})` : ""}</span>
           </button>
 
-          {/* Toggle candlestick pattern labels directly on chart */}
           <button
             type="button"
             onClick={() => setShowPatternMarkers((v) => !v)}
             aria-pressed={showPatternMarkers}
             title="Show or hide candlestick pattern names on chart"
-            className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition xl:h-9 xl:px-2.5 ${
               showPatternMarkers
                 ? "border-[#34D399]/50 bg-[#34D399]/10 text-[#34D399]"
                 : "border-slate-700 bg-[#131C2E] text-slate-300 hover:bg-slate-800"
@@ -926,25 +963,49 @@ export default function TerminalPage() {
             <span>Patterns</span>
           </button>
 
-          {/* Compare toggle */}
           <button
             type="button"
             onClick={() => setShowCompare((v) => !v)}
             title="Compare overlay"
             aria-label="Toggle compare overlay"
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border xl:h-9 xl:w-9 ${
               compareSymbol ? "border-[#60A5FA]/50 bg-[#60A5FA]/15 text-[#60A5FA]" : "border-slate-700 bg-[#131C2E] text-slate-300"
             }`}
           >
             <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setLogScale((v) => !v)}
+            className={`h-8 shrink-0 rounded-lg border px-2 text-[11px] font-semibold xl:hidden ${
+              logScale ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-300"
+            }`}
+          >
+            Log
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setChartTheme((t) => (t === "dark" ? "light" : "dark"))}
+            aria-label="Toggle chart theme"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-[#131C2E] text-slate-300 xl:hidden"
+          >
+            {chartTheme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
         </div>
 
-        {/* Right controls */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span className={`inline-flex h-7 items-center whitespace-nowrap rounded-full border px-2.5 text-[10px] font-bold ${badgeStyle}`}>
-            {badgeState} · {source}
-            {cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}
+        {/* Right controls (laptop/desktop xl+) */}
+        <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
+          <span
+            title={`${badgeState} · ${source}${cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}`}
+            className={`inline-flex h-7 items-center whitespace-nowrap rounded-full border px-2 text-[10px] font-bold 2xl:px-2.5 ${badgeStyle}`}
+          >
+            {badgeState}
+            <span className="hidden 2xl:inline">
+              &nbsp;· {source}
+              {cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}
+            </span>
           </span>
 
           <button
@@ -972,7 +1033,7 @@ export default function TerminalPage() {
               className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#F5B942]/50 bg-[#131C2E] px-2.5 text-[11px] font-semibold text-[#F5B942] hover:bg-slate-800"
             >
               <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">Admin</span>
+              <span className="hidden 2xl:inline">Admin</span>
             </Link>
           )}
 
@@ -985,7 +1046,7 @@ export default function TerminalPage() {
             }`}
           >
             {panelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-            <span className="hidden md:inline">Intelligence</span>
+            <span className="hidden 2xl:inline">Intelligence</span>
           </button>
         </div>
       </header>
@@ -1093,9 +1154,15 @@ export default function TerminalPage() {
           )}
         </section>
 
-        {/* Right Intelligence panel (resizable docked on desktop, slide-over drawer on mobile) */}
+        {/* Right Intelligence panel (resizable docked on desktop, slide-over drawer with backdrop on mobile) */}
         {panelOpen && (
           <>
+            <button
+              type="button"
+              aria-label="Close Intelligence overlay"
+              onClick={() => setPanelOpen(false)}
+              className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+            />
             {/* Drag-to-resize handle on desktop */}
             <div
               role="separator"
@@ -1172,7 +1239,7 @@ export default function TerminalPage() {
                 // ignore
               }
             }}
-            className="group flex h-2 w-full cursor-row-resize items-center justify-center bg-slate-900/90 transition hover:bg-[#F5B942]/60 active:bg-[#F5B942]"
+            className="group flex h-2.5 w-full touch-none cursor-row-resize items-center justify-center bg-slate-900/90 transition hover:bg-[#F5B942]/60 active:bg-[#F5B942] sm:h-2"
           >
             <span className="h-0.5 w-12 rounded-full bg-slate-500 group-hover:bg-[#0B1220]" />
           </div>
