@@ -112,10 +112,21 @@ export function TerminalChart({
   const mainSeriesRef = useRef<ISeriesApi<any> | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const volSeriesRef = useRef<ISeriesApi<any> | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const overlaySeriesRef = useRef<ISeriesApi<any>[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const compareSeriesRef = useRef<ISeriesApi<any> | null>(null);
   const markersPluginRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
   const markersRef = useRef<SeriesMarker<Time>[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const posPriceLinesRef = useRef<any[]>([]);
+  const timeframeRef = useRef<string>(timeframe);
+  const volumeByTime = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const c of candles) m.set(toUnixSeconds(c.timestamp), c.volume);
+    return m;
+  }, [candles]);
+  const volumeByTimeRef = useRef<Map<number, number>>(volumeByTime);
 
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -131,12 +142,6 @@ export function TerminalChart({
     return chartType === "heikin_ashi" ? toHeikinAshi(candles) : candles;
   }, [candles, chartType]);
 
-  const volumeByTime = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const c of candles) m.set(toUnixSeconds(c.timestamp), c.volume);
-    return m;
-  }, [candles]);
-
   const isDark = theme === "dark";
   const upColor = isDark ? "#34D399" : "#059669";
   const downColor = isDark ? "#F87171" : "#DC2626";
@@ -145,6 +150,14 @@ export function TerminalChart({
   const volHiddenRef = useRef(volHidden);
   const autoYRef = useRef(autoY);
   const hasFittedRef = useRef<string>("");
+
+  useEffect(() => {
+    timeframeRef.current = timeframe;
+  }, [timeframe]);
+
+  useEffect(() => {
+    volumeByTimeRef.current = volumeByTime;
+  }, [volumeByTime]);
 
   useEffect(() => {
     volHiddenRef.current = volHidden;
@@ -161,19 +174,23 @@ export function TerminalChart({
     }
   }, [autoY]);
 
+  const chartVisible = !loading && !error && candles.length > 0 && !showTable;
+
+  // 1. Create the chart & main series ONLY when visual theme/scale/type/visibility actually changes.
+  //    NEVER destroys the chart when adding/removing indicators, strategies, volume, or clicking tools!
   useEffect(() => {
+    if (!chartVisible) return;
     const el = containerRef.current;
     if (!el) return;
 
     const initW = el.clientWidth || 720;
     const initH = Math.max(220, el.clientHeight || height || 400);
-    const isIntraday = isIntradayTimeframe(timeframe);
     const chart = createChart(el, {
       width: initW,
       height: initH,
       localization: {
         locale: "en-IN",
-        timeFormatter: (time: Time) => formatChartDateTimeIST(time, timeframe),
+        timeFormatter: (time: Time) => formatChartDateTimeIST(time, timeframeRef.current),
       },
       layout: {
         background: { type: ColorType.Solid, color: isDark ? "#0B1220" : "#FFFFFF" },
@@ -192,11 +209,11 @@ export function TerminalChart({
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
         mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
         autoScale: autoYRef.current,
-        scaleMargins: { top: 0.08, bottom: volRemoved ? 0.06 : 0.22 },
+        scaleMargins: { top: 0.08, bottom: 0.22 },
       },
       timeScale: {
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
-        timeVisible: isIntraday,
+        timeVisible: isIntradayTimeframe(timeframeRef.current),
         secondsVisible: false,
         tickMarkFormatter: (time: Time, tickMarkType: number) => formatChartTickIST(time, tickMarkType),
       },
@@ -223,19 +240,18 @@ export function TerminalChart({
     let mainSeries: ISeriesApi<any>;
     if (chartType === "bar") {
       mainSeries = chart.addSeries(BarSeries, { upColor, downColor });
-      mainSeries.setData(
-        displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }))
-      );
     } else if (chartType === "line") {
       mainSeries = chart.addSeries(LineSeries, { color: goldColor, lineWidth: 2 });
-      mainSeries.setData(displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, value: c.close })));
     } else if (chartType === "area") {
-      mainSeries = chart.addSeries(AreaSeries, { lineColor: goldColor, topColor: "rgba(245, 185, 66, 0.28)", bottomColor: "rgba(245, 185, 66, 0.02)", lineWidth: 2 });
-      mainSeries.setData(displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, value: c.close })));
+      mainSeries = chart.addSeries(AreaSeries, {
+        lineColor: goldColor,
+        topColor: "rgba(245, 185, 66, 0.28)",
+        bottomColor: "rgba(245, 185, 66, 0.02)",
+        lineWidth: 2,
+      });
     } else if (chartType === "baseline") {
-      const baseVal = displayCandles[0]?.close ?? 0;
       mainSeries = chart.addSeries(BaselineSeries, {
-        baseValue: { type: "price", price: baseVal },
+        baseValue: { type: "price", price: 0 },
         topLineColor: upColor,
         bottomLineColor: downColor,
         topFillColor1: "rgba(52, 211, 153, 0.22)",
@@ -243,54 +259,26 @@ export function TerminalChart({
         bottomFillColor1: "rgba(248, 113, 113, 0.02)",
         bottomFillColor2: "rgba(248, 113, 113, 0.22)",
       });
-      mainSeries.setData(displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, value: c.close })));
     } else if (chartType === "hollow") {
-      mainSeries = chart.addSeries(CandlestickSeries, { upColor: "transparent", downColor, borderUpColor: upColor, borderDownColor: downColor, wickUpColor: upColor, wickDownColor: downColor });
-      mainSeries.setData(
-        displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }))
-      );
+      mainSeries = chart.addSeries(CandlestickSeries, {
+        upColor: "transparent",
+        downColor,
+        borderUpColor: upColor,
+        borderDownColor: downColor,
+        wickUpColor: upColor,
+        wickDownColor: downColor,
+      });
     } else {
-      mainSeries = chart.addSeries(CandlestickSeries, { upColor, downColor, borderVisible: false, wickUpColor: upColor, wickDownColor: downColor });
-      mainSeries.setData(
-        displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }))
-      );
+      mainSeries = chart.addSeries(CandlestickSeries, {
+        upColor,
+        downColor,
+        borderVisible: false,
+        wickUpColor: upColor,
+        wickDownColor: downColor,
+      });
     }
     mainSeriesRef.current = mainSeries;
     markersPluginRef.current = createSeriesMarkers<Time>(mainSeries, markersRef.current);
-
-    if (!volRemoved) {
-      const volSeries = chart.addSeries(HistogramSeries, {
-        priceFormat: { type: "volume" },
-        priceScaleId: "vol",
-        visible: !volHiddenRef.current,
-      });
-      chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
-      volSeries.setData(
-        candles.map((c) => ({
-          time: toUnixSeconds(c.timestamp) as UTCTimestamp,
-          value: c.volume,
-          color: c.close >= c.open ? "rgba(52, 211, 153, 0.35)" : "rgba(248, 113, 113, 0.35)",
-        }))
-      );
-      volSeriesRef.current = volSeries;
-    } else {
-      volSeriesRef.current = null;
-    }
-
-    for (const overlay of indicatorOverlays) {
-      if (overlay.pane === "separate") continue;
-      const line = chart.addSeries(LineSeries, { color: overlay.color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: overlay.label });
-      line.setData(overlay.points.map((pt) => ({ time: toUnixSeconds(pt.timestamp) as UTCTimestamp, value: pt.value })));
-    }
-
-    if (compareSymbol && compareCandles.length > 1) {
-      const cmp = normalizeComparePercent(compareCandles);
-      if (cmp.length > 1) {
-        const cmpSeries = chart.addSeries(LineSeries, { color: "#60A5FA", lineWidth: 2, priceScaleId: "compare", title: `${compareSymbol} %` });
-        chart.priceScale("compare").applyOptions({ visible: true, scaleMargins: { top: 0.1, bottom: 0.25 } });
-        cmpSeries.setData(cmp.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
-      }
-    }
 
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || !param.seriesData) {
@@ -303,16 +291,10 @@ export function TerminalChart({
         return;
       }
       const tNum = Number(param.time);
-      const tStr = formatChartDateTimeIST(param.time, timeframe);
+      const tStr = formatChartDateTimeIST(param.time, timeframeRef.current);
       const closeVal = d.close ?? d.value ?? 0;
-      setTooltip({ time: tStr, open: d.open ?? closeVal, high: d.high ?? closeVal, low: d.low ?? closeVal, close: closeVal, volume: volumeByTime.get(tNum) ?? 0 });
+      setTooltip({ time: tStr, open: d.open ?? closeVal, high: d.high ?? closeVal, low: d.low ?? closeVal, close: closeVal, volume: volumeByTimeRef.current.get(tNum) ?? 0 });
     });
-
-    const fitKey = `${symbol}:${chartType}:${timeframe}:${candles.length}`;
-    if (hasFittedRef.current !== fitKey) {
-      chart.timeScale().fitContent();
-      hasFittedRef.current = fitKey;
-    }
 
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
@@ -329,13 +311,157 @@ export function TerminalChart({
     return () => {
       ro.disconnect();
       posPriceLinesRef.current = [];
+      overlaySeriesRef.current = [];
+      compareSeriesRef.current = null;
       markersPluginRef.current = null;
       chart.remove();
       chartRef.current = null;
       mainSeriesRef.current = null;
       volSeriesRef.current = null;
     };
-  }, [symbol, timeframe, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
+  }, [chartVisible, chartType, isDark, logScale, height, upColor, downColor]);
+
+  // 2. Update timeScale options smoothly when timeframe changes
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions({
+      localization: {
+        locale: "en-IN",
+        timeFormatter: (time: Time) => formatChartDateTimeIST(time, timeframe),
+      },
+      timeScale: {
+        timeVisible: isIntradayTimeframe(timeframe),
+      },
+    });
+  }, [timeframe, chartVisible]);
+
+  // 3. Update main series candle data in-place (preserves user zoom/pan unless symbol/timeframe/chartType changed!)
+  useEffect(() => {
+    const chart = chartRef.current;
+    const mainSeries = mainSeriesRef.current;
+    if (!chart || !mainSeries || !chartVisible) return;
+
+    if (chartType === "line" || chartType === "area" || chartType === "baseline") {
+      if (chartType === "baseline" && displayCandles[0]) {
+        mainSeries.applyOptions({ baseValue: { type: "price", price: displayCandles[0].close } });
+      }
+      mainSeries.setData(displayCandles.map((c) => ({ time: toUnixSeconds(c.timestamp) as UTCTimestamp, value: c.close })));
+    } else {
+      mainSeries.setData(
+        displayCandles.map((c) => ({
+          time: toUnixSeconds(c.timestamp) as UTCTimestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        }))
+      );
+    }
+
+    const fitKey = `${symbol}:${chartType}:${timeframe}`;
+    if (hasFittedRef.current !== fitKey) {
+      chart.timeScale().fitContent();
+      hasFittedRef.current = fitKey;
+    }
+  }, [symbol, timeframe, chartType, displayCandles, chartVisible]);
+
+  // 4. Add/remove/update Volume histogram series without recreating the chart
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartVisible) return;
+
+    chart.priceScale("right").applyOptions({
+      scaleMargins: { top: 0.08, bottom: volRemoved ? 0.06 : 0.22 },
+    });
+
+    if (volRemoved) {
+      if (volSeriesRef.current) {
+        try {
+          chart.removeSeries(volSeriesRef.current);
+        } catch {
+          // ignore
+        }
+        volSeriesRef.current = null;
+      }
+      return;
+    }
+
+    if (!volSeriesRef.current) {
+      const volSeries = chart.addSeries(HistogramSeries, {
+        priceFormat: { type: "volume" },
+        priceScaleId: "vol",
+        visible: !volHiddenRef.current,
+      });
+      chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+      volSeriesRef.current = volSeries;
+    }
+    volSeriesRef.current.setData(
+      candles.map((c) => ({
+        time: toUnixSeconds(c.timestamp) as UTCTimestamp,
+        value: c.volume,
+        color: c.close >= c.open ? "rgba(52, 211, 153, 0.35)" : "rgba(248, 113, 113, 0.35)",
+      }))
+    );
+  }, [candles, volRemoved, chartVisible, chartType, isDark, logScale]);
+
+  // 5. Incrementally update indicator & strategy line overlays WITHOUT rebuilding the chart or resetting zoom!
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartVisible) return;
+
+    for (const oldLine of overlaySeriesRef.current) {
+      try {
+        chart.removeSeries(oldLine);
+      } catch {
+        // ignore
+      }
+    }
+    overlaySeriesRef.current = [];
+
+    for (const overlay of indicatorOverlays) {
+      if (overlay.pane === "separate" || !overlay.points.length) continue;
+      const line = chart.addSeries(LineSeries, {
+        color: overlay.color,
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        title: overlay.label,
+      });
+      line.setData(overlay.points.map((pt) => ({ time: toUnixSeconds(pt.timestamp) as UTCTimestamp, value: pt.value })));
+      overlaySeriesRef.current.push(line);
+    }
+  }, [indicatorOverlays, chartVisible, chartType, isDark, logScale]);
+
+  // 6. Incrementally update optional compare overlay WITHOUT rebuilding the chart
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartVisible) return;
+
+    if (compareSeriesRef.current) {
+      try {
+        chart.removeSeries(compareSeriesRef.current);
+      } catch {
+        // ignore
+      }
+      compareSeriesRef.current = null;
+    }
+
+    if (compareSymbol && compareCandles.length > 1) {
+      const cmp = normalizeComparePercent(compareCandles);
+      if (cmp.length > 1) {
+        const cmpSeries = chart.addSeries(LineSeries, {
+          color: "#60A5FA",
+          lineWidth: 2,
+          priceScaleId: "compare",
+          title: `${compareSymbol} %`,
+        });
+        chart.priceScale("compare").applyOptions({ visible: true, scaleMargins: { top: 0.1, bottom: 0.25 } });
+        cmpSeries.setData(cmp.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+        compareSeriesRef.current = cmpSeries;
+      }
+    }
+  }, [compareSymbol, compareCandles, chartVisible, chartType, isDark, logScale]);
 
   // Draw virtual paper position entry lines + live floating P&L directly on the chart
   useEffect(() => {

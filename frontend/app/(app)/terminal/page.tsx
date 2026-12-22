@@ -401,10 +401,12 @@ export default function TerminalPage() {
     [activeSymbolPaperPositions]
   );
 
-  // Load candles (stable callback — NO infinite loop!)
-  const loadCandles = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // Load candles (stable callback — supports silent background refresh so chart NEVER unmounts/flashes)
+  const loadCandles = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     try {
       const res = await fetch(
@@ -412,9 +414,11 @@ export default function TerminalPage() {
         { credentials: "include" }
       );
       if (!res.ok) {
-        setError("Could not load chart data. Please check symbol or try again.");
-        setCandles([]);
-        setApiDataState("UNAVAILABLE");
+        if (!silent) {
+          setError("Could not load chart data. Please check symbol or try again.");
+          setCandles([]);
+          setApiDataState("UNAVAILABLE");
+        }
         return;
       }
       const data = await res.json();
@@ -427,25 +431,27 @@ export default function TerminalPage() {
       setCacheAge(typeof data.cache_age_seconds === "number" ? data.cache_age_seconds : null);
       setSwitchedFrom(data.switched_from || null);
     } catch {
-      setError("Server waking up or unreachable. Retrying shortly.");
-      setApiDataState("UNAVAILABLE");
+      if (!silent) {
+        setError("Server waking up or unreachable. Retrying shortly.");
+        setApiDataState("UNAVAILABLE");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [symbol, market, timeframe]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      void loadCandles();
+      void loadCandles(false);
     }, 0);
     return () => clearTimeout(t);
   }, [loadCandles]);
 
-  // Fallback REST polling for crypto if Binance WS fails
+  // Fallback REST polling for crypto if Binance WS fails — strictly SILENT so zoom/drawings/tools never reset
   useEffect(() => {
     if (market !== "CRYPTO" || !wsFailed) return;
     const id = setInterval(() => {
-      void loadCandles();
+      void loadCandles(true);
     }, 30000);
     return () => clearInterval(id);
   }, [market, wsFailed, loadCandles]);
@@ -496,13 +502,15 @@ export default function TerminalPage() {
       .catch(() => {});
   }, [role]);
 
+  const hasCandles = candles.length > 0;
+
   // Fetch live chart strategy overlays & refresh Alerts tab with newly confirmed closed-candle signals
   useEffect(() => {
     if (selectedStrategyIds.length === 0) {
       const t = setTimeout(() => setStrategyOverlays([]), 0);
       return () => clearTimeout(t);
     }
-    if (loading || candles.length === 0) return;
+    if (loading || !hasCandles) return;
     let active = true;
     const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     fetch(`${API_BASE}/terminal/backtest/overlay`, {
@@ -535,11 +543,11 @@ export default function TerminalPage() {
     return () => {
       active = false;
     };
-  }, [symbol, market, timeframe, selectedStrategyIds, loading, candles.length]);
+  }, [symbol, market, timeframe, selectedStrategyIds, loading, hasCandles]);
 
   // Load Intelligence, Alerts, and Patterns sequentially after candles load (avoids hammering providers)
   useEffect(() => {
-    if (loading || candles.length === 0) return;
+    if (loading || !hasCandles) return;
     let active = true;
     const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
 
@@ -585,7 +593,7 @@ export default function TerminalPage() {
     return () => {
       active = false;
     };
-  }, [symbol, market, timeframe, loading, candles.length, role]);
+  }, [symbol, market, timeframe, loading, hasCandles, role]);
 
   useEffect(() => {
     fetch(`${API_BASE}/terminal/intelligence/learn`, { credentials: "include" })
