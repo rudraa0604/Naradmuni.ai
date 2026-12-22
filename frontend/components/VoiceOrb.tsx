@@ -2,12 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mic, MicOff, Send, Settings, Sparkles, Trash2, Volume2, X } from "lucide-react";
+import { Mic, MicOff, Send, Sparkles, Volume2, X } from "lucide-react";
 
 import {
-  deleteVoiceProfile,
-  enrollVoiceSamples,
-  getVoiceStatus,
   sendVoiceCommand,
   translateTexts,
 } from "@/lib/api";
@@ -69,14 +66,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-const ENROLL_SENTENCES = [
-  "Hello Narad, Bank of India ke share ke baare mein batao.",
-  "Hello Narad, aaj market kaisa chal raha hai?",
-  "TCS aur Infosys ka signal batao.",
-  "Reliance ka long term trend dikhao.",
-  "Meri watchlist open karo please.",
-];
-
 export function VoiceOrb() {
   const router = useRouter();
   const [state, setState] = useState<VoiceState>("off");
@@ -87,13 +76,6 @@ export function VoiceOrb() {
   const [typedQuery, setTypedQuery] = useState<string>("");
   const [candidates, setCandidates] = useState<{ symbol: string; name: string }[]>([]);
   const [speechSupported, setSpeechSupported] = useState(false);
-  const [enrolled, setEnrolled] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [showEnrollModal, setShowEnrollModal] = useState(false);
-  const [enrollClips, setEnrollClips] = useState<Blob[]>([]);
-  const [recordingEnrollIdx, setRecordingEnrollIdx] = useState<number | null>(null);
-  const [consentChecked, setConsentChecked] = useState(false);
-  const [enrollStatus, setEnrollStatus] = useState<string>("");
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const stateRef = useRef<VoiceState>("off");
@@ -134,17 +116,6 @@ export function VoiceOrb() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
-
-  const refreshVoiceStatus = useCallback(() => {
-    getVoiceStatus()
-      .then((s) => {
-        setEnrolled(s.enrolled);
-        setAuthenticated(s.authenticated);
-      })
-      .catch(() => {
-        setEnrolled(false);
-      });
-  }, []);
 
   const orbContainerRef = useRef<HTMLDivElement | null>(null);
   const [orbPos, setOrbPos] = useState<{ left: number; top: number } | null>(null);
@@ -196,7 +167,6 @@ export function VoiceOrb() {
   useEffect(() => {
     const id = setTimeout(() => {
       setSpeechSupported(Boolean(getSpeechRecognitionCtor()));
-      refreshVoiceStatus();
       try {
         const raw = window.localStorage.getItem("narad_voice_orb_pos");
         if (raw) {
@@ -212,14 +182,12 @@ export function VoiceOrb() {
     const onResize = () => {
       setOrbPos((prev) => (prev ? clampOrbPos(prev.left, prev.top) : prev));
     };
-    window.addEventListener("narad:voice-updated", refreshVoiceStatus);
     window.addEventListener("resize", onResize);
     return () => {
       clearTimeout(id);
-      window.removeEventListener("narad:voice-updated", refreshVoiceStatus);
       window.removeEventListener("resize", onResize);
     };
-  }, [refreshVoiceStatus, clampOrbPos]);
+  }, [clampOrbPos]);
 
   const handleOrbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -785,56 +753,6 @@ export function VoiceOrb() {
     window.addEventListener("narad:toggle-voice", handler);
     return () => window.removeEventListener("narad:toggle-voice", handler);
   }, [toggleVoice]);
-
-  const recordEnrollSample = async (idx: number) => {
-    setRecordingEnrollIdx(idx);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-        setEnrollClips((prev) => {
-          const next = [...prev];
-          next[idx] = blob;
-          return next;
-        });
-        setRecordingEnrollIdx(null);
-      };
-      rec.start();
-      setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 3200);
-    } catch {
-      setRecordingEnrollIdx(null);
-      setEnrollStatus("Microphone permission denied.");
-    }
-  };
-
-  const submitEnrollment = async () => {
-    if (!consentChecked || enrollClips.filter(Boolean).length < 5) return;
-    setEnrollStatus("Saving voiceprint embedding...");
-    try {
-      await enrollVoiceSamples(enrollClips);
-      setEnrolled(true);
-      setEnrollStatus("Voiceprint enrolled! Raw audio discarded.");
-    } catch (err) {
-      setEnrollStatus(
-        err instanceof Error ? err.message : "Could not enroll voiceprint."
-      );
-    }
-  };
-
-  const handleDeleteVoiceprint = async () => {
-    await deleteVoiceProfile();
-    setEnrolled(false);
-    setEnrollClips([]);
-    setEnrollStatus("Voiceprint deleted.");
-  };
 
   const orbColor =
     state === "off"
