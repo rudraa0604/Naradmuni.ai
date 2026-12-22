@@ -175,9 +175,13 @@ export function WelcomeLandingSplash() {
             </div>
           </div>
 
-          <span className="notranslate mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-50/90 px-3.5 py-1 text-xs font-bold text-slate-900">
+          <span className="notranslate mt-3 inline-flex items-center gap-1 rounded-full border border-amber-300/80 bg-amber-50/90 px-3.5 py-1 text-xs font-bold text-slate-900">
             <Sparkles className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-            ॐ सत्यं ज्ञानं विवेकः · नारद मुनी AI
+            <span>
+              ॐ सत्यं ज्ञानं विवेकः
+              <span className="mx-1 text-amber-700/80">·</span>
+              नारद मुनी AI
+            </span>
           </span>
         </div>
 

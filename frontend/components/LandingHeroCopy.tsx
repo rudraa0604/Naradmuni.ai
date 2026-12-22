@@ -11,8 +11,12 @@ export function LandingHeroCopy() {
 
   return (
     <div className="min-w-0 text-center lg:text-left">
-      <span className="notranslate inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/90 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-700 shadow-xs backdrop-blur-md">
-        <span>ॐ सत्यं ज्ञानं विवेकः · नारद मुनी बाज़ार शोध</span>
+      <span className="notranslate inline-flex max-w-full flex-wrap items-center justify-center rounded-full border border-amber-300/80 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/90 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-700 shadow-xs backdrop-blur-md">
+        <span>
+          ॐ सत्यं ज्ञानं विवेकः
+          <span className="mx-1 text-amber-700/80">·</span>
+          नारद मुनी बाज़ार शोध
+        </span>
       </span>
 
       <h1 className="mt-4 text-slate-900">
