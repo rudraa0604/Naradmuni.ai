@@ -495,7 +495,7 @@ export function VoiceOrb() {
         let blob: Blob | null = null;
         let hint = inlineHint.trim();
 
-        if (!hint || enrolled) {
+        if (!hint) {
           if (!skipWakeGreeting && !hint) {
             setState("awake");
             setCaption('Heard "Hello Narad"');
@@ -549,7 +549,7 @@ export function VoiceOrb() {
         }
       }
     },
-    [enrolled, executeVoiceResult, getCurrentContextSymbol, recordCommandClip, speechLang, stopListening]
+    [executeVoiceResult, getCurrentContextSymbol, recordCommandClip, speechLang, stopListening]
   );
 
   const startFollowupListening = useCallback(() => {
@@ -956,18 +956,7 @@ export function VoiceOrb() {
           </form>
 
           <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/80 pt-2 text-[11px] text-slate-500">
-            <span>{enrolled ? "Owner voice lock ON" : "No voice lock"}</span>
-            <button
-              type="button"
-              onClick={() => {
-                refreshVoiceStatus();
-                setShowEnrollModal(true);
-              }}
-              className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
-            >
-              <Settings className="h-3 w-3" aria-hidden="true" />
-              Voice Settings
-            </button>
+            <span>Open voice assistant — ask anything (no voice lock)</span>
           </div>
         </div>
       )}
@@ -1031,105 +1020,6 @@ export function VoiceOrb() {
           )}
         </button>
       </div>
-
-      {/* Voice Enrollment & Privacy Modal */}
-      {showEnrollModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Voice Enrollment"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-lg rounded-2xl border border-emerald-200 bg-white p-6 text-slate-900 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Owner Voice Profile</h2>
-              <button
-                type="button"
-                onClick={() => setShowEnrollModal(false)}
-                aria-label="Close voice settings"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-2 text-xs text-slate-600">
-              Only your numerical voiceprint embedding is saved — raw audio is deleted
-              immediately after processing. You can delete your voiceprint anytime.
-            </p>
-
-            {!authenticated ? (
-              <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                Please sign in on the Account page to enroll or manage your personal voiceprint.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {ENROLL_SENTENCES.map((sentence, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
-                  >
-                    <span className="text-slate-800">
-                      {idx + 1}. &ldquo;{sentence}&rdquo;
-                    </span>
-                    <button
-                      type="button"
-                      disabled={recordingEnrollIdx !== null}
-                      onClick={() => recordEnrollSample(idx)}
-                      className="min-h-[36px] shrink-0 rounded-lg border border-emerald-300 bg-emerald-50 px-3 font-semibold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      {recordingEnrollIdx === idx
-                        ? "Recording..."
-                        : enrollClips[idx]
-                        ? "Re-record ✓"
-                        : "Record (3s)"}
-                    </button>
-                  </div>
-                ))}
-
-                <label className="flex items-start gap-2 pt-1 text-xs text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-emerald-700"
-                  />
-                  <span>
-                    I consent to storing my speaker embedding vector to recognize my voice.
-                  </span>
-                </label>
-
-                {enrollStatus && (
-                  <p className="text-xs font-medium text-emerald-700" role="status">
-                    {enrollStatus}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button
-                    type="button"
-                    disabled={!consentChecked || enrollClips.filter(Boolean).length < 5}
-                    onClick={submitEnrollment}
-                    className="h-11 flex-1 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
-                  >
-                    Save Voiceprint
-                  </button>
-                  {enrolled && (
-                    <button
-                      type="button"
-                      onClick={handleDeleteVoiceprint}
-                      className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-700 hover:bg-red-100"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      Delete
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 }

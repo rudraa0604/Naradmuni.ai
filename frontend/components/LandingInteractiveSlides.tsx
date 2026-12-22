@@ -556,13 +556,13 @@ export function LandingInteractiveSlides() {
               </span>
               <h2 className="mt-3 text-xl font-bold leading-snug text-slate-900 sm:text-2xl">
                 {isHi
-                  ? "अपनी आवाज़ में पूछें — और अपनी वॉइस प्रोफ़ाइल सुरक्षित रखें"
-                  : "Ask Hands-Free by Voice — Protected by Your Voiceprint"}
+                  ? "अपनी आवाज़ में कुछ भी पूछें — सबके लिए ओपन"
+                  : "Ask Hands-Free by Voice — Open for Everyone"}
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
                 {isHi
-                  ? "नीचे दाईं ओर माइक आइकन दबाकर किसी भी भारतीय शेयर का नाम बोलें। आप अकाउंट पेज से अपनी 5-सैंपल वॉइसप्रिंट कभी भी अपडेट कर सकते हैं।"
-                  : "Tap the floating Mic orb anytime and speak an Indian company name. Manage or update your 5-sample owner voiceprint inside your Account page."}
+                  ? "नीचे दाईं ओर माइक आइकन दबाकर किसी भी भारतीय शेयर या बाज़ार के बारे में बोलें — बिना किसी वॉइस लॉक के।"
+                  : "Tap the floating Mic orb anytime and ask about any Indian share, news, or market cue — open with no voice lock."}
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
                 <button
@@ -573,9 +573,6 @@ export function LandingInteractiveSlides() {
                   <Mic className="h-4 w-4" aria-hidden="true" />
                   {isHi ? "अभी बोलकर आज़माएँ" : "Try Hello Narad Now"}
                 </button>
-                <Link href="/login" className="btn-secondary">
-                  {isHi ? "वॉइसप्रिंट मैनेज करें" : "Manage Voiceprint"}
-                </Link>
               </div>
             </ScrollReveal>
           </div>

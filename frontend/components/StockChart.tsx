@@ -565,9 +565,8 @@ export function StockChart({
   };
 
   const openExpandedChart = () => {
-    const qs = new URLSearchParams({ symbol, period });
-    if (interval) qs.set("interval", interval);
-    router.push(`/charts?${qs.toString()}`);
+    const qs = new URLSearchParams({ symbol });
+    router.push(`/terminal?${qs.toString()}`);
   };
 
   const sig = computed.signal;

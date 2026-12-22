@@ -44,10 +44,10 @@ interface IpoItem {
 const TABS: IpoStatusTab[] = ["Open", "Upcoming", "Closed", "Listed"];
 
 const BROKERS = [
-  { name: "Zerodha", url: "https://zerodha.com" },
-  { name: "Groww", url: "https://groww.in" },
-  { name: "Upstox", url: "https://upstox.com" },
-  { name: "Angel One", url: "https://angelone.in" },
+  { name: "Zerodha Kite Login", url: "https://kite.zerodha.com" },
+  { name: "Groww Login", url: "https://groww.in/login" },
+  { name: "Upstox Login", url: "https://login.upstox.com" },
+  { name: "Angel One Login", url: "https://www.angelone.in/login" },
 ];
 
 function fmtDate(val: string | null): string {

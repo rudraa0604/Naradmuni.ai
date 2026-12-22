@@ -233,27 +233,7 @@ async def voice_command(
         audio_bytes = await _read_validated_audio(audio)
 
     similarity: float | None = None
-    if user is not None and user.voiceprint is not None:
-        if not audio_bytes:
-            return VoiceCommandResponse(
-                verified=False,
-                similarity=0.0,
-                transcript="",
-                intent="unknown",
-                spoken_summary="Sorry, I can only respond to the owner's voice.",
-            )
-        matched, sim = await asyncio.to_thread(
-            voice_speaker.verify_speaker, audio_bytes, user.voiceprint.embedding
-        )
-        similarity = sim
-        if not matched:
-            return VoiceCommandResponse(
-                verified=False,
-                similarity=sim,
-                transcript="",
-                intent="unknown",
-                spoken_summary="Sorry, I can only respond to the owner's voice.",
-            )
+    # Voice lock disabled per owner request: open for anyone to ask by voice freely.
 
     clean_hint = transcript_hint.strip()[:300]
     transcript = ""

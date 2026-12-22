@@ -7,15 +7,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
-  Bookmark,
   BookOpen,
   Building2,
   ChevronDown,
   GitCompare,
   Globe,
   Home,
-  Layers,
-  LineChart,
   Mic,
   Search,
   Terminal,
@@ -29,11 +26,8 @@ import { StarlightThemeSwitch } from "@/components/StarlightThemeSwitch";
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home, exact: true },
   { href: "/search", label: "Search", icon: Search, exact: false },
-  { href: "/charts", label: "Charts", icon: LineChart, exact: false },
-  { href: "/options", label: "Options", icon: Layers, exact: false },
   { href: "/live", label: "Live", icon: Activity, exact: false },
   { href: "/compare", label: "Compare", icon: GitCompare, exact: false },
-  { href: "/watchlist", label: "Saved", icon: Bookmark, exact: false },
   { href: "/ipo", label: "IPO", icon: Building2, exact: false },
   { href: "/granth", label: "Granth", icon: BookOpen, exact: false },
   { href: "/terminal", label: "Terminal", icon: Terminal, exact: false },
@@ -354,7 +348,7 @@ export function Navbar() {
         aria-label="Mobile Navigation"
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-emerald-900/10 bg-[#0B2E26]/95 text-slate-300 backdrop-blur-xl md:hidden"
       >
-        {[NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[4], NAV_ITEMS[8]].map(({ href, label, icon: Icon }) => {
+        {[NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[4], NAV_ITEMS[6]].map(({ href, label, icon: Icon }) => {
           const active = pathname?.startsWith(href);
           return (
             <Link

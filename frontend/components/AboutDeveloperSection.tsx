@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Calendar, Mail, MessageCircle, Phone, ShieldCheck, UserCheck } from "lucide-react";
+import { Calendar, Mail, ShieldCheck, UserCheck } from "lucide-react";
 
 import { useLanguage } from "@/components/LanguageProvider";
 import { ScrollReveal } from "@/components/ScrollReveal";
@@ -109,7 +109,7 @@ export function AboutDeveloperSection() {
                 </div>
               </div>
 
-              {/* Compact Direct Contact Strip */}
+              {/* Compact Direct Contact Strip (Email only) */}
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2 border-t border-slate-200/80 pt-3.5 text-xs">
                 <a
                   href="mailto:rudraa0604@gmail.com"
@@ -117,24 +117,6 @@ export function AboutDeveloperSection() {
                 >
                   <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>rudraa0604@gmail.com</span>
-                </a>
-
-                <a
-                  href="tel:+917570894518"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/90 px-3 py-2 font-semibold text-slate-900 transition hover:border-emerald-700 hover:text-emerald-700"
-                >
-                  <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
-                  <span>+91 7570894518</span>
-                </a>
-
-                <a
-                  href="https://wa.me/917570894518"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 font-bold text-emerald-700 transition hover:bg-emerald-100"
-                >
-                  <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>WhatsApp</span>
                 </a>
               </div>
             </div>

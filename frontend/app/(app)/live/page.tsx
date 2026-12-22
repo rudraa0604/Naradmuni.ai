@@ -14,6 +14,9 @@ import type { MarketStatus, MorningBrief, ScannerItem } from "@/lib/types";
 import { Sparkline } from "@/components/Sparkline";
 import { StockSlideOver } from "@/components/StockSlideOver";
 import { NaradLoader } from "@/components/NaradLoader";
+import { LiveGlobalTab, LiveOptionsTab } from "@/components/LiveOptionsAndGlobalTabs";
+
+type LiveSection = "shares" | "options" | "global";
 
 type TabKey =
   | "gainers"
@@ -33,6 +36,7 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 export default function LiveMarketPage() {
+  const [section, setSection] = useState<LiveSection>("shares");
   const [activeTab, setActiveTab] = useState<TabKey>("gainers");
   const [status, setStatus] = useState<MarketStatus | null>(null);
   const [brief, setBrief] = useState<MorningBrief | null>(null);
@@ -196,12 +200,43 @@ export default function LiveMarketPage() {
         </section>
       )}
 
-      {/* Sub-tabs */}
-      <div
-        role="tablist"
-        aria-label="Market Scanner Lists"
-        className="mt-5 flex gap-2 overflow-x-auto pb-1"
-      >
+      {/* Primary Live Market Switcher: Indian Shares | Live Options | Global Markets */}
+      <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Live market section">
+        {(
+          [
+            { id: "shares", label: "Indian Shares" },
+            { id: "options", label: "Live Options" },
+            { id: "global", label: "Global Markets" },
+          ] as const
+        ).map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            role="tab"
+            aria-selected={section === s.id}
+            onClick={() => setSection(s.id)}
+            className={`min-h-[40px] rounded-full px-4 text-xs font-bold transition ${
+              section === s.id
+                ? "bg-[#0B2E26] text-white shadow-sm"
+                : "border border-[#DCE5EF] bg-white/90 text-[#475569] hover:border-[#047857]"
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {section === "options" && <LiveOptionsTab />}
+      {section === "global" && <LiveGlobalTab />}
+
+      {section === "shares" && (
+        <>
+          {/* Sub-tabs */}
+          <div
+            role="tablist"
+            aria-label="Market Scanner Lists"
+            className="mt-5 flex gap-2 overflow-x-auto pb-1"
+          >
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -366,6 +401,8 @@ export default function LiveMarketPage() {
       </p>
 
       <StockSlideOver item={selected} onClose={() => setSelected(null)} />
+        </>
+      )}
     </main>
   );
 }

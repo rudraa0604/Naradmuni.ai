@@ -143,6 +143,7 @@ export default function TerminalPage() {
   const [symbol, setSymbol] = useState("RELIANCE.NS");
   const [searchInput, setSearchInput] = useState("RELIANCE.NS");
   const [suggestions, setSuggestions] = useState<SymbolSuggestion[]>([]);
+  const [recentSymbols, setRecentSymbols] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const [timeframe, setTimeframe] = useState<TerminalTimeframe>("1d");
@@ -210,7 +211,7 @@ export default function TerminalPage() {
 
   const supportedTFs = getSupportedTimeframes(market);
 
-  // Open right Intelligence panel automatically on wide desktop screens only & restore saved panel/drawer sizes
+  // Open right Intelligence panel automatically on wide desktop screens only & restore saved panel/drawer sizes + recent searches + URL ?symbol=
   useEffect(() => {
     const t = setTimeout(() => {
       if (typeof window !== "undefined") {
@@ -219,6 +220,22 @@ export default function TerminalPage() {
         const savedH = Number(window.localStorage.getItem("narad_terminal_drawer_h") || "0");
         const maxH = Math.max(200, Math.floor(window.innerHeight * 0.7));
         if (savedH >= 140 && savedH <= maxH) setDrawerHeight(savedH);
+        try {
+          const rec = JSON.parse(window.localStorage.getItem("narad_terminal_recent_searches") || "[]");
+          if (Array.isArray(rec)) setRecentSymbols(rec.slice(0, 6));
+        } catch {
+          // ignore
+        }
+        const sp = new URLSearchParams(window.location.search);
+        const qSym = sp.get("symbol")?.trim().toUpperCase();
+        const qMkt = sp.get("market")?.trim().toUpperCase();
+        if (qMkt === "IN" || qMkt === "GLOBAL" || qMkt === "CRYPTO") {
+          setMarket(qMkt);
+        }
+        if (qSym) {
+          setSymbol(qSym);
+          setSearchInput(qSym);
+        }
         if (window.innerWidth >= 1024) setPanelOpen(true);
       }
     }, 0);
@@ -789,6 +806,15 @@ export default function TerminalPage() {
     setSymbol(clean);
     setSearchInput(clean);
     setShowSuggestions(false);
+    setRecentSymbols((prev) => {
+      const next = [clean, ...prev.filter((x) => x !== clean)].slice(0, 6);
+      try {
+        window.localStorage.setItem("narad_terminal_recent_searches", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const handleSelectFromExplorer = (item: ExplorerInstrument) => {
@@ -854,24 +880,50 @@ export default function TerminalPage() {
                   className="w-20 bg-transparent text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none sm:w-28 xl:w-28 2xl:w-32"
                 />
               </form>
-              {showSuggestions && suggestions.length > 0 && (
-                <ul className="fixed left-2 right-2 top-12 z-50 max-h-60 overflow-auto rounded-xl border border-slate-700 bg-[#131C2E] p-1 shadow-2xl sm:left-12 sm:right-auto sm:w-64">
-                  {suggestions.map((s) => (
-                    <li key={`${s.market}-${s.symbol}`}>
-                      <button
-                        type="button"
-                        onMouseDown={(ev) => {
-                          ev.preventDefault();
-                          commitSearchSymbol(s.symbol, s.market);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
-                      >
-                        <span className="font-semibold text-white">{s.symbol}</span>
-                        <span className="ml-2 truncate text-slate-400">{s.name}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {showSuggestions && (suggestions.length > 0 || recentSymbols.length > 0) && (
+                <div className="fixed left-2 right-2 top-12 z-50 max-h-72 overflow-auto rounded-xl border border-slate-700 bg-[#131C2E] p-1.5 shadow-2xl sm:left-12 sm:right-auto sm:w-64">
+                  {recentSymbols.length > 0 && (
+                    <div className="mb-1 border-b border-slate-800 pb-1.5">
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Recent searches
+                      </p>
+                      <div className="flex flex-wrap gap-1 px-1.5">
+                        {recentSymbols.map((rs) => (
+                          <button
+                            key={rs}
+                            type="button"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              commitSearchSymbol(rs);
+                            }}
+                            className="rounded-md border border-slate-700 bg-[#0B1220] px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-[#F5B942]/60 hover:text-[#F5B942]"
+                          >
+                            {rs}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {suggestions.length > 0 && (
+                    <ul>
+                      {suggestions.map((s) => (
+                        <li key={`${s.market}-${s.symbol}`}>
+                          <button
+                            type="button"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              commitSearchSymbol(s.symbol, s.market);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-800"
+                          >
+                            <span className="font-semibold text-white">{s.symbol}</span>
+                            <span className="ml-2 truncate text-slate-400">{s.name}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
 

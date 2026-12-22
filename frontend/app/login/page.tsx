@@ -16,7 +16,6 @@ import {
 } from "@/lib/api";
 import { loginSchema, type LoginFormValues } from "@/lib/schemas";
 import type { UserProfile } from "@/lib/types";
-import { VoiceProfilePanel } from "@/components/VoiceProfilePanel";
 import { NaradLoader } from "@/components/NaradLoader";
 
 export default function LoginPage() {
@@ -64,7 +63,7 @@ export default function LoginPage() {
   };
 
   const handleDeleteAccount = async () => {
-    if (!confirm("Delete your account, watchlist, and voiceprint permanently?")) return;
+    if (!confirm("Delete your account and saved data permanently?")) return;
     await deleteAccount();
     setUser(null);
   };
@@ -138,13 +137,6 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <VoiceProfilePanel
-          initialEnrolled={user.has_voiceprint}
-          onStatusChanged={(en) =>
-            setUser((prev) => (prev ? { ...prev, has_voiceprint: en } : prev))
-          }
-        />
-
         <section className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-6">
           <h2 className="flex items-center gap-2 text-lg font-bold text-[#0F172A]">
             <KeyRound className="h-5 w-5 text-[#047857]" aria-hidden="true" />
@@ -194,7 +186,7 @@ export default function LoginPage() {
         <h1 className="text-2xl font-bold text-[#0F172A]">Sign in to Naradmuni.ai</h1>
         <p className="mt-1 text-sm text-[#475569]">
           Sign in with your Owner/Admin ID or personal account to manage your
-          watchlist and voiceprint.
+          watchlist and saved settings.
         </p>
 
         {serverError && (
