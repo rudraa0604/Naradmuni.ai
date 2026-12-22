@@ -53,6 +53,7 @@ interface TerminalChartProps {
   markers?: ChartMarkerInput[];
   activeStrategyBadges?: ActiveStrategyBadge[];
   onRemoveStrategy?: (id: string) => void;
+  onOpenPaperOrder?: (side: "BUY" | "SELL") => void;
   loading?: boolean;
   error?: string | null;
   height?: number;
@@ -88,6 +89,7 @@ export function TerminalChart({
   markers = [],
   activeStrategyBadges = [],
   onRemoveStrategy,
+  onOpenPaperOrder,
   loading = false,
   error = null,
   height = 440,
@@ -483,6 +485,26 @@ export function TerminalChart({
         </div>
 
         <div className="flex items-center gap-1">
+          {onOpenPaperOrder && (
+            <div className="mr-0.5 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onOpenPaperOrder("BUY")}
+                title="Open Virtual Paper Buy Panel (no real orders)"
+                className="inline-flex h-6 sm:h-7 items-center rounded-md border border-[#34D399]/60 bg-[#34D399]/90 px-2 text-[10px] sm:text-[11px] font-extrabold text-[#0B1220] hover:bg-[#34D399]"
+              >
+                Buy
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenPaperOrder("SELL")}
+                title="Open Virtual Paper Sell Panel (no real orders)"
+                className="inline-flex h-6 sm:h-7 items-center rounded-md border border-[#F87171]/60 bg-[#F87171]/90 px-2 text-[10px] sm:text-[11px] font-extrabold text-[#0B1220] hover:bg-[#F87171]"
+              >
+                Sell
+              </button>
+            </div>
+          )}
           {volRemoved && (
             <button
               type="button"

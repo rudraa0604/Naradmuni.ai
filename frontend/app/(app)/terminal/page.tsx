@@ -1166,32 +1166,7 @@ export default function TerminalPage() {
 
         {/* Center chart filling 100% remaining viewport */}
         <section className="flex flex-1 min-w-0 min-h-0 flex-col p-1.5">
-          <div className="relative flex-1 min-h-0 w-full">
-            {/* Compact Paper Buy/Sell triggers (virtual money only) */}
-            <div className="absolute right-20 top-2 z-20 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
-                  setPaperSide("BUY");
-                  setPaperOpen(true);
-                }}
-                className="h-6 rounded-md border border-[#34D399]/60 bg-[#34D399]/90 px-2 text-[10px] font-extrabold text-[#0B1220] shadow-sm hover:bg-[#34D399]"
-              >
-                Buy
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
-                  setPaperSide("SELL");
-                  setPaperOpen(true);
-                }}
-                className="h-6 rounded-md border border-[#F87171]/60 bg-[#F87171]/90 px-2 text-[10px] font-extrabold text-[#0B1220] shadow-sm hover:bg-[#F87171]"
-              >
-                Sell
-              </button>
-            </div>
+          <div className="flex-1 min-h-0 w-full">
             <TerminalChart
               symbol={symbol}
               currency={currency}
@@ -1213,6 +1188,11 @@ export default function TerminalPage() {
               markers={chartMarkers}
               activeStrategyBadges={activeStrategyBadges}
               onRemoveStrategy={(id) => setSelectedStrategyIds((prev) => prev.filter((x) => x !== id))}
+              onOpenPaperOrder={(side) => {
+                setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
+                setPaperSide(side);
+                setPaperOpen(true);
+              }}
               loading={loading}
               error={error}
             />

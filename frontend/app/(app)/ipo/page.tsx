@@ -233,7 +233,7 @@ export default function IpoPage() {
             ))}
           </div>
 
-          <div className="flex h-9 min-w-[200px] flex-1 items-center rounded-full border border-slate-200 bg-white/95 px-3 sm:flex-none">
+          <div className="flex h-9 min-w-[200px] sm:min-w-[240px] flex-1 items-center rounded-full border border-slate-200 bg-white/95 px-3 sm:flex-none">
             <Search className="mr-1.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <input
               type="text"

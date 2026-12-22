@@ -294,7 +294,8 @@ async def _fetch_nse_ipos() -> list[dict[str, Any]]:
                         "price_band_min": p_min,
                         "price_band_max": p_max,
                         "lot_size": _parse_int(row.get("lotSize") or row.get("minBidQty")),
-                        "issue_size_cr": _parse_float(row.get("issueSize")),
+                        # NSE's `issueSize` field is number of shares, NOT ₹ Cr — never mislabel shares as crores!
+                        "issue_size_cr": None,
                         "registrar_name": None,
                         "rhp_url": None,
                     }
