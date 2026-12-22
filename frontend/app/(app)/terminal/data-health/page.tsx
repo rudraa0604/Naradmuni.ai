@@ -67,7 +67,7 @@ export default function DataHealthPage() {
         credentials: "include",
       });
       if (res.status === 401 || res.status === 403) {
-        setError("Data Health is currently admin-only (enable `data_health_public` flag in Admin Console to make it public).");
+        setError("Data Health is strictly restricted to admin accounts.");
         setData(null);
         return;
       }

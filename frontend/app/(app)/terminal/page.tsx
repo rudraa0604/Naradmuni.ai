@@ -78,12 +78,6 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/
 const DISCLAIMER =
   "Educational signal, not investment advice. Naradmuni.ai is not a SEBI-registered advisor. Markets carry risk. Invest at your own risk.";
 
-const MARKETS: { id: TerminalMarket; label: string; defaultSymbol: string }[] = [
-  { id: "IN", label: "IN", defaultSymbol: "RELIANCE.NS" },
-  { id: "GLOBAL", label: "GLB", defaultSymbol: "AAPL" },
-  { id: "CRYPTO", label: "CRP", defaultSymbol: "BTCUSDT" },
-];
-
 const CHART_TYPES: { id: TerminalChartType; label: string }[] = [
   { id: "candlestick", label: "Candles" },
   { id: "hollow", label: "Hollow" },
@@ -149,12 +143,12 @@ export default function TerminalPage() {
   const [timeframe, setTimeframe] = useState<TerminalTimeframe>("1d");
   const [chartType, setChartType] = useState<TerminalChartType>("candlestick");
   const [chartTheme, setChartTheme] = useState<"dark" | "light">("dark");
-  const [logScale, setLogScale] = useState(false);
+  const logScale = false;
 
   const [compareInput, setCompareInput] = useState("");
   const [compareSymbol, setCompareSymbol] = useState<string | null>(null);
   const [compareCandles, setCompareCandles] = useState<TerminalCandleDTO[]>([]);
-  const [showCompare, setShowCompare] = useState(false);
+  const showCompare = false;
 
   const [bottomTab, setBottomTab] = useState<(typeof BOTTOM_TABS)[number]["id"]>("scanner");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -783,16 +777,6 @@ export default function TerminalPage() {
     );
   };
 
-  const switchMarket = (m: TerminalMarket, defaultSym: string) => {
-    setMarket(m);
-    setSymbol(defaultSym);
-    setSearchInput(defaultSym);
-    setCompareSymbol(null);
-    setCompareInput("");
-    const nextTFs = getSupportedTimeframes(m);
-    if (!nextTFs.includes(timeframe)) setTimeframe("1d");
-  };
-
   // Also allow quick typing -> clicking "Load" or pressing Enter cleanly resolves NIFTY/BANKNIFTY
   const commitSearchSymbol = (raw: string, nextMarket?: TerminalMarket) => {
     const clean = raw.trim().toUpperCase();
@@ -926,21 +910,6 @@ export default function TerminalPage() {
                 </div>
               )}
             </div>
-
-            <div className="flex shrink-0 items-center rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Market selector">
-              {MARKETS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => switchMarket(m.id, m.defaultSymbol)}
-                  className={`h-7 rounded-md px-1.5 text-[10.5px] font-bold transition xl:px-2 xl:text-[11px] ${
-                    market === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* Mobile/Tablet compact right action icons */}
@@ -985,26 +954,26 @@ export default function TerminalPage() {
 
         {/* Row 2 (mobile/tablet scrollable strip) -> inline on xl desktop */}
         <div className="no-scrollbar mt-1 flex items-center gap-1 overflow-x-auto border-t border-slate-800/70 pt-1 xl:mt-0 xl:border-t-0 xl:pt-0 xl:gap-1.5">
-          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5" role="group" aria-label="Timeframe selector">
+          {/* Compact Timeframe Dropdown */}
+          <select
+            value={timeframe}
+            onChange={(e) => setTimeframe(e.target.value as TerminalTimeframe)}
+            aria-label="Timeframe selector"
+            className="h-8 w-[64px] shrink-0 rounded-lg border border-slate-700 bg-[#131C2E] px-1.5 text-[11px] font-bold text-white tabular-nums focus:outline-none xl:h-9"
+          >
             {supportedTFs.map((tf) => (
-              <button
-                key={tf}
-                type="button"
-                onClick={() => setTimeframe(tf)}
-                className={`h-7 rounded-md px-1.5 text-[10.5px] font-semibold tabular-nums transition xl:text-[11px] ${
-                  timeframe === tf ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"
-                }`}
-              >
+              <option key={tf} value={tf}>
                 {tf}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
 
+          {/* Snug Chart Type Dropdown */}
           <select
             value={chartType}
             onChange={(e) => setChartType(e.target.value as TerminalChartType)}
             aria-label="Chart type"
-            className="h-8 shrink-0 rounded-lg border border-slate-700 bg-[#131C2E] px-2 text-[11px] font-semibold text-white focus:outline-none xl:h-9"
+            className="h-8 w-[88px] shrink-0 rounded-lg border border-slate-700 bg-[#131C2E] px-1.5 text-[11px] font-semibold text-white focus:outline-none xl:h-9"
           >
             {CHART_TYPES.map((ct) => (
               <option key={ct.id} value={ct.id}>
@@ -1052,28 +1021,6 @@ export default function TerminalPage() {
 
           <button
             type="button"
-            onClick={() => setShowCompare((v) => !v)}
-            title="Compare overlay"
-            aria-label="Toggle compare overlay"
-            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border xl:h-9 xl:w-9 ${
-              compareSymbol ? "border-[#60A5FA]/50 bg-[#60A5FA]/15 text-[#60A5FA]" : "border-slate-700 bg-[#131C2E] text-slate-300"
-            }`}
-          >
-            <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setLogScale((v) => !v)}
-            className={`h-8 shrink-0 rounded-lg border px-2 text-[11px] font-semibold xl:hidden ${
-              logScale ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-300"
-            }`}
-          >
-            Log
-          </button>
-
-          <button
-            type="button"
             onClick={() => setChartTheme((t) => (t === "dark" ? "light" : "dark"))}
             aria-label="Toggle chart theme"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-[#131C2E] text-slate-300 xl:hidden"
@@ -1112,16 +1059,6 @@ export default function TerminalPage() {
               {cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}
             </span>
           </span>
-
-          <button
-            type="button"
-            onClick={() => setLogScale((v) => !v)}
-            className={`h-9 rounded-lg border px-2 text-[11px] font-semibold ${
-              logScale ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-300"
-            }`}
-          >
-            Log
-          </button>
 
           <button
             type="button"
@@ -1236,6 +1173,7 @@ export default function TerminalPage() {
               onUpdateDrawing={handleUpdateDrawing}
               onDeleteDrawing={handleDeleteDrawing}
               onDuplicateDrawing={handleDuplicateDrawing}
+              onToolDone={() => setActiveTool("cursor")}
               indicatorOverlays={mainOverlays}
               markers={chartMarkers}
               activeStrategyBadges={activeStrategyBadges}
@@ -1356,7 +1294,7 @@ export default function TerminalPage() {
         )}
         <div className="flex h-9 items-center justify-between gap-2 px-2">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" role="tablist" aria-label="Terminal tools">
-            {BOTTOM_TABS.map(({ id, label, icon: Icon }) => {
+            {BOTTOM_TABS.filter((tab) => tab.id !== "health" || role === "admin").map(({ id, label, icon: Icon }) => {
               const active = drawerOpen && bottomTab === id;
               return (
                 <button
@@ -1430,7 +1368,7 @@ export default function TerminalPage() {
               />
             )}
             {bottomTab === "watchlist" && <WatchlistLinkTab />}
-            {bottomTab === "health" && (
+            {bottomTab === "health" && role === "admin" && (
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-slate-300">
                 <span>Inspect provider health, rate budgets, circuit cooldowns, and failover history.</span>
                 <Link

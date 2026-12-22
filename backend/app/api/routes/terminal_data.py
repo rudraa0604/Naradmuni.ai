@@ -279,7 +279,7 @@ async def terminal_get_quote(
 @limiter.limit("30/minute")
 async def terminal_providers_status(
     request: Request,
-    _user: User | None = Depends(require_feature("data_health_public")),
+    _admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     return data_router.status_report()
 

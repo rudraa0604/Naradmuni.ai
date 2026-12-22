@@ -49,6 +49,7 @@ interface TerminalChartProps {
   onUpdateDrawing?: (index: number, next: DrawingItem) => void;
   onDeleteDrawing?: (index: number) => void;
   onDuplicateDrawing?: (index: number) => void;
+  onToolDone?: () => void;
   indicatorOverlays?: OverlaySeriesInput[];
   markers?: ChartMarkerInput[];
   activeStrategyBadges?: ActiveStrategyBadge[];
@@ -85,6 +86,7 @@ export function TerminalChart({
   onUpdateDrawing,
   onDeleteDrawing,
   onDuplicateDrawing,
+  onToolDone,
   indicatorOverlays = [],
   markers = [],
   activeStrategyBadges = [],
@@ -683,6 +685,7 @@ export function TerminalChart({
             onUpdateDrawing={onUpdateDrawing}
             onDeleteDrawing={onDeleteDrawing}
             onDuplicateDrawing={onDuplicateDrawing}
+            onToolDone={onToolDone}
           />
         </div>
       )}

@@ -24,6 +24,7 @@ interface DrawingLayerProps {
   onUpdateDrawing?: (index: number, next: DrawingItem) => void;
   onDeleteDrawing?: (index: number) => void;
   onDuplicateDrawing?: (index: number) => void;
+  onToolDone?: () => void;
 }
 
 type DragMode =
@@ -42,8 +43,10 @@ export function DrawingLayer({
   onUpdateDrawing,
   onDeleteDrawing,
   onDuplicateDrawing,
+  onToolDone,
 }: DrawingLayerProps) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [dblDeleteIdx, setDblDeleteIdx] = useState<number | null>(null);
   const [hoverPt, setHoverPt] = useState<{ x: number; y: number } | null>(null);
   const [previewBrush, setPreviewBrush] = useState<[number, number][]>([]);
   const dragRef = useRef<DragMode>({ kind: "none" });
@@ -144,10 +147,12 @@ export function DrawingLayer({
 
     if (activeTool === "hline") {
       onAddDrawing({ tool: "hline", payload: { y1: pt.y, color: defaultColor, lineWidth: 2, lineStyle: "dashed" } });
+      onToolDone?.();
       return;
     }
     if (activeTool === "vline") {
       onAddDrawing({ tool: "vline", payload: { x1: pt.x, color: defaultColor, lineWidth: 2, lineStyle: "dashed" } });
+      onToolDone?.();
       return;
     }
     if (activeTool === "text" || activeTool === "callout") {
@@ -158,6 +163,7 @@ export function DrawingLayer({
           payload: { x1: pt.x, y1: pt.y, label: label.trim().slice(0, 80), color: defaultColor, lineWidth: 2 },
         });
       }
+      onToolDone?.();
       return;
     }
     if (activeTool === "brush") {
@@ -204,6 +210,7 @@ export function DrawingLayer({
     setPendingStart(null);
     setHoverPt(null);
     dragRef.current = { kind: "none" };
+    onToolDone?.();
   };
 
   const handleSvgPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -267,6 +274,7 @@ export function DrawingLayer({
       });
       setPreviewBrush([]);
       dragRef.current = { kind: "none" };
+      onToolDone?.();
       return;
     }
     if (mode.kind === "create" && onAddDrawing) {
@@ -291,6 +299,7 @@ export function DrawingLayer({
         });
         setPendingStart(null);
         setHoverPt(null);
+        onToolDone?.();
       }
       dragRef.current = { kind: "none" };
       return;
@@ -481,8 +490,34 @@ export function DrawingLayer({
 
   return (
     <>
+      {/* Quick Delete confirm pill on double-click */}
+      {dblDeleteIdx !== null && drawings[dblDeleteIdx] && (
+        <div className="absolute left-1/2 top-2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-500/60 bg-[#0F172A]/95 px-3 py-1.5 text-xs text-slate-100 shadow-2xl backdrop-blur">
+          <span className="font-semibold uppercase text-[#F5B942]">{drawings[dblDeleteIdx].tool}</span>
+          <button
+            type="button"
+            onClick={() => {
+              onDeleteDrawing?.(dblDeleteIdx);
+              setDblDeleteIdx(null);
+              setSelectedIdx(null);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#F87171] px-2.5 py-1 text-[11px] font-bold text-[#0B1220] hover:bg-red-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete
+          </button>
+          <button
+            type="button"
+            onClick={() => setDblDeleteIdx(null)}
+            className="rounded-lg border border-slate-600 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
       {/* Floating TradingView Edit Bar whenever a drawing is selected */}
-      {selectedDrawing && selectedIdx !== null && (
+      {dblDeleteIdx === null && selectedDrawing && selectedIdx !== null && (
         <div className="absolute left-1/2 top-2 z-30 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-xl border border-slate-600 bg-[#131C2E]/95 px-2.5 py-1.5 text-xs text-slate-200 shadow-2xl backdrop-blur">
           <span className="font-bold uppercase text-[#F5B942]">{selectedDrawing.tool}</span>
           <div className="h-4 w-px bg-slate-700" />
@@ -585,6 +620,19 @@ export function DrawingLayer({
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handleSvgPointerMove}
         onPointerUp={handleSvgPointerUp}
+        onDoubleClick={(e) => {
+          if (drawingActive) return;
+          const target = e.target as SVGElement | null;
+          const shapeEl = target?.closest("[data-draw-idx]") as SVGElement | null;
+          if (!shapeEl) return;
+          const idx = Number(shapeEl.getAttribute("data-draw-idx"));
+          if (Number.isInteger(idx) && drawings[idx]) {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedIdx(idx);
+            setDblDeleteIdx(idx);
+          }
+        }}
         style={{ touchAction: drawingActive || selectedIdx !== null ? "none" : "auto" }}
         className={`absolute inset-0 z-20 h-full w-full ${drawingActive ? "cursor-crosshair pointer-events-auto" : "pointer-events-none"}`}
         aria-label="Chart drawing layer"
