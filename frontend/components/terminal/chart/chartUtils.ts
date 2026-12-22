@@ -53,6 +53,15 @@ export interface ActiveStrategyBadge {
   color: string;
 }
 
+export interface ChartPaperPosition {
+  id: number;
+  symbol: string;
+  qty: number;
+  avg_price: number;
+  currency: string;
+  realized_pnl?: number;
+}
+
 export type DrawingToolType =
   | "trendline"
   | "hline"

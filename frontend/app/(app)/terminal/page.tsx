@@ -38,8 +38,10 @@ import {
   computeDataBadgeState,
   getRequestParamsForTimeframe,
   getSupportedTimeframes,
+  normalizeBinancePair,
   type ActiveStrategyBadge,
   type ChartMarkerInput,
+  type ChartPaperPosition,
   type DataState,
   type DrawingItem,
   type OverlaySeriesInput,
@@ -169,6 +171,7 @@ export default function TerminalPage() {
   const [paperCurrency, setPaperCurrency] = useState<string>("INR");
   const [inLiveAllowed, setInLiveAllowed] = useState(false);
   const [paperRefreshTick, setPaperRefreshTick] = useState(0);
+  const [paperPositions, setPaperPositions] = useState<ChartPaperPosition[]>([]);
 
   const [candles, setCandles] = useState<TerminalCandleDTO[]>([]);
   const [currency, setCurrency] = useState("INR");
@@ -336,9 +339,12 @@ export default function TerminalPage() {
     };
   }, []);
 
-  // Load virtual paper wallet when signed in & market changes
+  // Load virtual paper wallet & open positions when signed in & market scope changes
   useEffect(() => {
-    if (role === "anonymous") return;
+    if (role === "anonymous") {
+      const t = setTimeout(() => setPaperPositions([]), 0);
+      return () => clearTimeout(t);
+    }
     let active = true;
     fetch(`${API_BASE}/terminal/paper/wallet?market_scope=${paperScope}`, { credentials: "include" })
       .then(async (r) => (r.ok ? r.json() : null))
@@ -349,10 +355,51 @@ export default function TerminalPage() {
         setInLiveAllowed(Boolean(d.in_live_allowed));
       })
       .catch(() => {});
+    fetch(`${API_BASE}/terminal/paper/positions?market_scope=${paperScope}`, { credentials: "include" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.items) return;
+        setPaperPositions(
+          (d.items as Array<Record<string, unknown>>).map((p) => ({
+            id: Number(p.id),
+            symbol: String(p.symbol || "").toUpperCase(),
+            qty: Number(p.qty || 0),
+            avg_price: Number(p.avg_price || 0),
+            currency: paperScope === "CRYPTO_LIVE" ? "USDT" : "INR",
+            realized_pnl: Number(p.realized_pnl || 0),
+          }))
+        );
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [role, paperScope, paperRefreshTick]);
+
+  // Sync paperScope cleanly only when switching between Crypto & Indian markets
+  const prevMarketRef = useRef<TerminalMarket>(market);
+  useEffect(() => {
+    if (prevMarketRef.current === market) return;
+    prevMarketRef.current = market;
+    const t = setTimeout(() => {
+      if (market === "CRYPTO") setPaperScope("CRYPTO_LIVE");
+      else if (market === "IN") setPaperScope("IN_REPLAY");
+    }, 0);
+    return () => clearTimeout(t);
+  }, [market]);
+
+  const activeSymbolPaperPositions = useMemo(() => {
+    const curNorm = market === "CRYPTO" ? normalizeBinancePair(symbol) : symbol.trim().toUpperCase();
+    return paperPositions.filter((p) => {
+      const pNorm = market === "CRYPTO" ? normalizeBinancePair(p.symbol) : p.symbol.trim().toUpperCase();
+      return pNorm === curNorm && p.qty > 0;
+    });
+  }, [paperPositions, symbol, market]);
+
+  const activeHoldingQty = useMemo(
+    () => activeSymbolPaperPositions.reduce((acc, p) => acc + p.qty, 0),
+    [activeSymbolPaperPositions]
+  );
 
   // Load candles (stable callback — NO infinite loop!)
   const loadCandles = useCallback(async () => {
@@ -941,7 +988,13 @@ export default function TerminalPage() {
             )}
             <button
               type="button"
-              onClick={() => setPanelOpen((v) => !v)}
+              onClick={() => {
+                setPanelOpen((v) => {
+                  const next = !v;
+                  if (next) setPaperOpen(false);
+                  return next;
+                });
+              }}
               aria-label={panelOpen ? "Hide Intelligence panel" : "Show Intelligence panel"}
               className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold ${
                 panelOpen ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-200"
@@ -1082,7 +1135,13 @@ export default function TerminalPage() {
 
           <button
             type="button"
-            onClick={() => setPanelOpen((v) => !v)}
+            onClick={() => {
+              setPanelOpen((v) => {
+                const next = !v;
+                if (next) setPaperOpen(false);
+                return next;
+              });
+            }}
             aria-label={panelOpen ? "Hide Intelligence panel" : "Show Intelligence panel"}
             className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold ${
               panelOpen ? "border-[#F5B942]/50 bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 bg-[#131C2E] text-slate-200 hover:bg-slate-800"
@@ -1179,10 +1238,12 @@ export default function TerminalPage() {
               indicatorOverlays={mainOverlays}
               markers={chartMarkers}
               activeStrategyBadges={activeStrategyBadges}
+              paperPositions={activeSymbolPaperPositions}
               onRemoveStrategy={(id) => setSelectedStrategyIds((prev) => prev.filter((x) => x !== id))}
               onOpenPaperOrder={(side) => {
-                setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
+                setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
                 setPaperSide(side);
+                setPanelOpen(false);
                 setPaperOpen(true);
               }}
               loading={loading}
@@ -1204,8 +1265,25 @@ export default function TerminalPage() {
           )}
         </section>
 
+        {/* Docked Paper Order Panel (swaps cleanly with Intelligence — ZERO overlap!) */}
+        <PaperOrderPanel
+          open={paperOpen}
+          initialSide={paperSide}
+          symbol={symbol}
+          market={market}
+          inLiveAllowed={inLiveAllowed}
+          signedIn={role !== "anonymous"}
+          walletBalance={paperBalance}
+          walletCurrency={paperCurrency}
+          holdingQty={activeHoldingQty}
+          marketScope={paperScope}
+          onScopeChange={setPaperScope}
+          onOrderPlaced={() => setPaperRefreshTick((v) => v + 1)}
+          onClose={() => setPaperOpen(false)}
+        />
+
         {/* Right Intelligence panel (resizable docked on desktop, slide-over drawer with backdrop on mobile) */}
-        {panelOpen && (
+        {panelOpen && !paperOpen && (
           <>
             <button
               type="button"
@@ -1295,7 +1373,7 @@ export default function TerminalPage() {
           </div>
         )}
         <div className="flex h-9 items-center justify-between gap-2 px-2">
-          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" role="tablist" aria-label="Terminal tools">
+          <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto" role="tablist" aria-label="Terminal tools">
             {BOTTOM_TABS.filter((tab) => tab.id !== "health" || role === "admin").map(({ id, label, icon: Icon }) => {
               const active = drawerOpen && bottomTab === id;
               return (
@@ -1321,21 +1399,22 @@ export default function TerminalPage() {
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2 text-[10px] text-slate-400">
-            <span className="hidden xl:inline tabular-nums">
-              As of: {asOf} {switchedFrom ? `(fallback from ${switchedFrom})` : ""}
-            </span>
-            <span className="hidden lg:inline">Not SEBI advice · Educational signal only</span>
             <button
               type="button"
               onClick={() => setDrawerOpen((v) => !v)}
+              title={drawerOpen ? "Collapse drawer" : "Expand drawer"}
               aria-label={drawerOpen ? "Collapse bottom drawer" : "Expand bottom drawer"}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800"
+              className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-[#131C2E] text-[#F5B942] hover:bg-slate-800"
             >
               {drawerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
             </button>
+          </div>
+
+          <div className="hidden shrink-0 items-center gap-2 text-[10px] text-slate-400 lg:flex">
+            <span className="hidden xl:inline tabular-nums">
+              As of: {asOf} {switchedFrom ? `(fallback from ${switchedFrom})` : ""}
+            </span>
+            <span>Not SEBI advice · Educational signal only</span>
           </div>
         </div>
 
@@ -1409,19 +1488,6 @@ export default function TerminalPage() {
           onClose={() => setStrategyPickerOpen(false)}
         />
       )}
-
-      <PaperOrderPanel
-        open={paperOpen}
-        initialSide={paperSide}
-        symbol={symbol}
-        market={market}
-        inLiveAllowed={inLiveAllowed}
-        signedIn={role !== "anonymous"}
-        marketScope={paperScope}
-        onScopeChange={setPaperScope}
-        onOrderPlaced={() => setPaperRefreshTick((v) => v + 1)}
-        onClose={() => setPaperOpen(false)}
-      />
     </div>
   );
 }

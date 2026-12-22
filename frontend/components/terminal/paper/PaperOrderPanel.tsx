@@ -24,6 +24,9 @@ interface PaperOrderPanelProps {
   market: "IN" | "GLOBAL" | "CRYPTO";
   inLiveAllowed: boolean;
   signedIn: boolean;
+  walletBalance: number | null;
+  walletCurrency: string;
+  holdingQty: number;
   onOrderPlaced: () => void;
   onScopeChange: (scope: PaperMarketScope) => void;
   marketScope: PaperMarketScope;
@@ -37,6 +40,9 @@ export function PaperOrderPanel({
   market,
   inLiveAllowed,
   signedIn,
+  walletBalance,
+  walletCurrency,
+  holdingQty,
   onOrderPlaced,
   onScopeChange,
   marketScope,
@@ -62,8 +68,22 @@ export function PaperOrderPanel({
     return () => clearTimeout(t);
   }, [initialSide]);
 
+  // Reset sensible default qty whenever market scope changes so Crypto never defaults to 1 BTC ($45k+)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQty(marketScope === "CRYPTO_LIVE" ? "0.01" : "1");
+      setFeedback(null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [marketScope, symbol]);
+
   const loadQuote = useCallback(async () => {
     if (!open || !signedIn) return;
+    if (market === "GLOBAL") {
+      setQuote(null);
+      setQuoteErr("Paper trading supports Crypto LIVE and Indian stocks (IN 30d+ Replay / Owner IN LIVE).");
+      return;
+    }
     setQuoteErr(null);
     try {
       const r = await fetch(
@@ -81,7 +101,7 @@ export function PaperOrderPanel({
       setQuote(null);
       setQuoteErr("Could not reach paper quote endpoint.");
     }
-  }, [open, signedIn, symbol, marketScope]);
+  }, [open, signedIn, symbol, marketScope, market]);
 
   useEffect(() => {
     const t = setTimeout(() => void loadQuote(), 0);
@@ -93,6 +113,26 @@ export function PaperOrderPanel({
   const isOptAllowed =
     marketScope !== "CRYPTO_LIVE" &&
     (symbol.toUpperCase().includes("NIFTY") || symbol.toUpperCase().includes("SENSEX"));
+
+  const refPrice = quote?.price ?? 0;
+  const qtyNum = Number(qty) || 0;
+  const estOrderValue = refPrice > 0 && qtyNum > 0 ? refPrice * qtyNum : null;
+
+  const applyBuySizePct = (pct: number) => {
+    if (!walletBalance || refPrice <= 0) return;
+    // Leave 1% cushion for virtual brokerage/STT/slippage
+    const budget = walletBalance * pct * 0.99;
+    const raw = budget / refPrice;
+    const val = marketScope === "CRYPTO_LIVE" ? Number(raw.toFixed(4)) : Math.floor(raw);
+    if (val > 0) setQty(String(val));
+  };
+
+  const applySellSizePct = (pct: number) => {
+    if (holdingQty <= 0) return;
+    const raw = holdingQty * pct;
+    const val = marketScope === "CRYPTO_LIVE" ? Number(raw.toFixed(4)) : Math.max(1, Math.floor(raw));
+    if (val > 0) setQty(String(Math.min(holdingQty, val)));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,17 +214,20 @@ export function PaperOrderPanel({
       ? "bg-[#60A5FA]/15 text-[#60A5FA] border-[#60A5FA]/40"
       : "bg-[#F5B942]/15 text-[#F5B942] border-[#F5B942]/40";
 
+  const showReplaySwitch =
+    market === "IN" && marketScope === "IN_LIVE" && Boolean(quoteErr?.toLowerCase().includes("no indian broker"));
+
   return (
     <>
       <button
         type="button"
         aria-label="Close paper order backdrop"
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] sm:hidden"
+        className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
       />
       <aside
         aria-label="Paper Trading Order Panel"
-        className="fixed inset-y-0 right-0 z-50 flex w-[92vw] max-w-[340px] flex-col border-l border-slate-700 bg-[#0F172A] text-slate-100 shadow-2xl"
+        className="fixed inset-y-0 right-0 z-40 flex w-[92vw] max-w-[330px] shrink-0 flex-col border-l border-slate-700 bg-[#0F172A] text-slate-100 shadow-2xl lg:static lg:z-auto lg:w-[320px] lg:max-w-none lg:shadow-none"
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 px-3">
           <div>
@@ -211,6 +254,24 @@ export function PaperOrderPanel({
             </div>
           ) : (
             <>
+              {/* Wallet & current symbol holding bar */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-800 bg-[#131C2E] p-2 text-[10px] tabular-nums">
+                <div>
+                  <span className="text-slate-400">Available</span>
+                  <p className="font-bold text-[#F5B942]">
+                    {walletBalance !== null
+                      ? `${walletCurrency === "INR" ? "₹" : ""}${walletBalance.toLocaleString(walletCurrency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}${walletCurrency !== "INR" ? ` ${walletCurrency}` : ""}`
+                      : "—"}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400">Holding ({symbol})</span>
+                  <p className={`font-bold ${holdingQty > 0 ? "text-[#34D399]" : "text-slate-300"}`}>
+                    {holdingQty > 0 ? holdingQty : "0"}
+                  </p>
+                </div>
+              </div>
+
               {/* Market mode selector */}
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5 text-[10px] font-bold">
                 {(
@@ -256,9 +317,20 @@ export function PaperOrderPanel({
                     </p>
                   </div>
                 ) : (
-                  <p className="mt-1 text-[11px] text-[#F87171]">
-                    {quoteErr || "Fetching verified price..."}
-                  </p>
+                  <div className="mt-1 space-y-1.5">
+                    <p className="text-[11px] text-[#F87171]">
+                      {quoteErr || "Fetching verified price..."}
+                    </p>
+                    {showReplaySwitch && (
+                      <button
+                        type="button"
+                        onClick={() => onScopeChange("IN_REPLAY")}
+                        className="rounded-md bg-[#F5B942] px-2.5 py-1 text-[10px] font-bold text-[#0B1220]"
+                      >
+                        Switch to IN 30d+ Replay
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -322,7 +394,16 @@ export function PaperOrderPanel({
                 </label>
 
                 <label className="block">
-                  <span className="text-[10px] text-slate-400">Quantity</span>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Quantity</span>
+                    {estOrderValue !== null && (
+                      <span className="tabular-nums text-slate-300">
+                        Est: {quote?.currency === "INR" ? "₹" : ""}
+                        {estOrderValue.toLocaleString(quote?.currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}
+                        {quote?.currency !== "INR" ? ` ${quote?.currency || ""}` : ""}
+                      </span>
+                    )}
+                  </div>
                   <input
                     required
                     type="number"
@@ -332,6 +413,21 @@ export function PaperOrderPanel({
                     onChange={(e) => setQty(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
                   />
+                  <div className="mt-1.5 grid grid-cols-3 gap-1">
+                    {side === "BUY" ? (
+                      <>
+                        <button type="button" onClick={() => applyBuySizePct(0.25)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">25%</button>
+                        <button type="button" onClick={() => applyBuySizePct(0.5)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">50%</button>
+                        <button type="button" onClick={() => applyBuySizePct(1)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">Max</button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => applySellSizePct(0.25)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">25%</button>
+                        <button type="button" onClick={() => applySellSizePct(0.5)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">50%</button>
+                        <button type="button" onClick={() => applySellSizePct(1)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">Sell All</button>
+                      </>
+                    )}
+                  </div>
                 </label>
 
                 {(orderType === "LIMIT" || orderType === "SL") && (
@@ -391,7 +487,7 @@ export function PaperOrderPanel({
 
                 <button
                   type="submit"
-                  disabled={submitting || !quote}
+                  disabled={submitting || !quote || (side === "SELL" && holdingQty <= 0)}
                   className={`h-10 w-full rounded-xl font-bold transition disabled:opacity-45 ${
                     side === "BUY" ? "bg-[#34D399] text-[#0B1220]" : "bg-[#F87171] text-[#0B1220]"
                   }`}

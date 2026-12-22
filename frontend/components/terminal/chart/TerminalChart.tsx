@@ -28,6 +28,7 @@ import {
   toUnixSeconds,
   type ActiveStrategyBadge,
   type ChartMarkerInput,
+  type ChartPaperPosition,
   type DrawingItem,
   type OverlaySeriesInput,
   type TerminalChartType,
@@ -57,6 +58,7 @@ interface TerminalChartProps {
   indicatorOverlays?: OverlaySeriesInput[];
   markers?: ChartMarkerInput[];
   activeStrategyBadges?: ActiveStrategyBadge[];
+  paperPositions?: ChartPaperPosition[];
   onRemoveStrategy?: (id: string) => void;
   onOpenPaperOrder?: (side: "BUY" | "SELL") => void;
   loading?: boolean;
@@ -95,6 +97,7 @@ export function TerminalChart({
   indicatorOverlays = [],
   markers = [],
   activeStrategyBadges = [],
+  paperPositions = [],
   onRemoveStrategy,
   onOpenPaperOrder,
   loading = false,
@@ -111,6 +114,8 @@ export function TerminalChart({
   const volSeriesRef = useRef<ISeriesApi<any> | null>(null);
   const markersPluginRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
   const markersRef = useRef<SeriesMarker<Time>[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const posPriceLinesRef = useRef<any[]>([]);
 
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [showTable, setShowTable] = useState(false);
@@ -120,6 +125,7 @@ export function TerminalChart({
   const [volHidden, setVolHidden] = useState(false);
   const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 800, h: height || 400 });
   const latestVol = candles.length > 0 ? candles[candles.length - 1].volume : 0;
+  const latestPrice = liveCandle?.close ?? (candles.length > 0 ? candles[candles.length - 1].close : null);
 
   const displayCandles = useMemo(() => {
     return chartType === "heikin_ashi" ? toHeikinAshi(candles) : candles;
@@ -322,6 +328,7 @@ export function TerminalChart({
 
     return () => {
       ro.disconnect();
+      posPriceLinesRef.current = [];
       markersPluginRef.current = null;
       chart.remove();
       chartRef.current = null;
@@ -329,6 +336,46 @@ export function TerminalChart({
       volSeriesRef.current = null;
     };
   }, [symbol, timeframe, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
+
+  // Draw virtual paper position entry lines + live floating P&L directly on the chart
+  useEffect(() => {
+    const series = mainSeriesRef.current;
+    if (!series) return;
+    for (const line of posPriceLinesRef.current) {
+      try {
+        series.removePriceLine(line);
+      } catch {
+        // ignore removed series line
+      }
+    }
+    posPriceLinesRef.current = [];
+
+    if (!paperPositions.length) return;
+    for (const pos of paperPositions) {
+      if (!Number.isFinite(pos.avg_price) || pos.avg_price <= 0 || pos.qty <= 0) continue;
+      const hasLive = latestPrice !== null && Number.isFinite(latestPrice);
+      const pnl = hasLive ? (latestPrice - pos.avg_price) * pos.qty : 0;
+      const pct = hasLive ? ((latestPrice - pos.avg_price) / pos.avg_price) * 100 : 0;
+      const isProfit = pnl >= 0;
+      const sign = isProfit ? "+" : "";
+      const title = hasLive
+        ? `BUY ${pos.qty} | P&L ${sign}${pnl.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
+        : `BUY ${pos.qty} @ ${pos.avg_price.toFixed(2)}`;
+      try {
+        const line = series.createPriceLine({
+          price: pos.avg_price,
+          color: isProfit ? "#34D399" : "#F87171",
+          lineWidth: 2,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title,
+        });
+        posPriceLinesRef.current.push(line);
+      } catch {
+        // ignore safely
+      }
+    }
+  }, [paperPositions, latestPrice, symbol, chartType, candles]);
 
   // Update strategy + candlestick pattern markers WITHOUT rebuilding the chart
   useEffect(() => {
@@ -644,6 +691,41 @@ export function TerminalChart({
                 </button>
               </div>
             )}
+
+            {paperPositions.map((pos) => {
+              const hasLive = latestPrice !== null && Number.isFinite(latestPrice);
+              const pnl = hasLive ? (latestPrice - pos.avg_price) * pos.qty : 0;
+              const pct = hasLive ? ((latestPrice - pos.avg_price) / pos.avg_price) * 100 : 0;
+              const isProfit = pnl >= 0;
+              const sign = isProfit ? "+" : "";
+              const symCur = pos.currency === "INR" ? "₹" : "";
+              const sufCur = pos.currency !== "INR" ? ` ${pos.currency}` : "";
+              return (
+                <div
+                  key={pos.id}
+                  className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold backdrop-blur-sm tabular-nums ${
+                    isProfit
+                      ? "border-[#34D399]/50 bg-[#052e22]/90 text-[#34D399]"
+                      : "border-[#F87171]/50 bg-[#3b0f14]/90 text-[#F87171]"
+                  }`}
+                >
+                  <span className="text-white">
+                    BUY {pos.qty} @ {symCur}
+                    {pos.avg_price.toFixed(2)}
+                    {sufCur}
+                  </span>
+                  {hasLive && (
+                    <span>
+                      · P&amp;L {sign}
+                      {symCur}
+                      {pnl.toFixed(2)}
+                      {sufCur} ({sign}
+                      {pct.toFixed(2)}%)
+                    </span>
+                  )}
+                </div>
+              );
+            })}
 
             {activeStrategyBadges.map((b) => {
               const sigColor =

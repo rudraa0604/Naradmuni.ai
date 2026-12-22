@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from app.core.config import get_settings
+from app.terminal.data.adapters import normalize_binance_symbol
 from app.terminal.data.models import TerminalCandle
 from app.terminal.data.resilience import redact_secrets
 from app.terminal.data.router import data_router
@@ -300,9 +301,7 @@ class BinancePaperDataAdapter(MarketDataAdapter):
         return {"provider": self.name, "configured": True, "note": "Public Binance REST (no key required)."}
 
     async def get_live_quote(self, symbol: str) -> PaperQuote:
-        sym = symbol.strip().upper().replace("-", "")
-        if not sym.endswith("USDT"):
-            sym = f"{sym}USDT"
+        sym = normalize_binance_symbol(symbol)
         async with httpx.AsyncClient(timeout=6.0) as client:
             r = await client.get(f"{self.BASE_URL}/ticker/price", params={"symbol": sym})
         r.raise_for_status()
@@ -320,9 +319,7 @@ class BinancePaperDataAdapter(MarketDataAdapter):
         )
 
     async def get_candles_since(self, symbol: str, since: datetime, timeframe: str = "1m") -> list[TerminalCandle]:
-        sym = symbol.strip().upper().replace("-", "")
-        if not sym.endswith("USDT"):
-            sym = f"{sym}USDT"
+        sym = normalize_binance_symbol(symbol)
         start_ms = int(since.timestamp() * 1000)
         async with httpx.AsyncClient(timeout=8.0) as client:
             r = await client.get(
