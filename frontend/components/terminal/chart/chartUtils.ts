@@ -92,35 +92,150 @@ export interface DrawingItem {
   };
 }
 
-export const ALL_TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
+export const ALL_TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo", "6mo", "1y"] as const;
 export type TerminalTimeframe = (typeof ALL_TIMEFRAMES)[number];
+
+export const TIMEFRAME_LABELS: Record<TerminalTimeframe, string> = {
+  "1m": "1m",
+  "5m": "5m",
+  "15m": "15m",
+  "30m": "30m",
+  "1h": "1h",
+  "4h": "4h",
+  "1d": "1D",
+  "1w": "1W",
+  "1mo": "1M",
+  "6mo": "6M",
+  "1y": "1Y",
+};
 
 /** Only timeframes truly supported by the backing free provider per market. Never fake lower TFs. */
 export function getSupportedTimeframes(market: TerminalMarket): TerminalTimeframe[] {
   if (market === "CRYPTO") {
-    return ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
+    return ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo", "6mo", "1y"];
   }
-  // yfinance free data supports 1m..1h, 1d, 1w (no native 4h candle without faking)
-  return ["5m", "15m", "30m", "1h", "1d", "1w"];
+  // yfinance free data supports 5m..1h, 1d, 1w, 1mo (plus 6mo/1y daily presets; no native 4h candle)
+  return ["5m", "15m", "30m", "1h", "1d", "1w", "1mo", "6mo", "1y"];
 }
 
-export function getDefaultRangeForTimeframe(tf: TerminalTimeframe): string {
+/** Resolve UI timeframe selector into valid backend candle timeframe + range. */
+export function getRequestParamsForTimeframe(tf: TerminalTimeframe): {
+  apiTimeframe: string;
+  range: string;
+} {
   switch (tf) {
     case "1m":
     case "5m":
-      return "5d";
+      return { apiTimeframe: tf, range: "5d" };
     case "15m":
     case "30m":
-      return "1mo";
+      return { apiTimeframe: tf, range: "1mo" };
     case "1h":
-      return "3mo";
+      return { apiTimeframe: tf, range: "3mo" };
     case "4h":
-      return "6mo";
+      return { apiTimeframe: tf, range: "6mo" };
     case "1d":
-      return "1y";
+      return { apiTimeframe: "1d", range: "1y" };
     case "1w":
-      return "5y";
+      return { apiTimeframe: "1w", range: "5y" };
+    case "1mo":
+      return { apiTimeframe: "1mo", range: "5y" };
+    case "6mo":
+      return { apiTimeframe: "1d", range: "6mo" };
+    case "1y":
+      return { apiTimeframe: "1d", range: "1y" };
   }
+}
+
+export function getDefaultRangeForTimeframe(tf: TerminalTimeframe): string {
+  return getRequestParamsForTimeframe(tf).range;
+}
+
+export function getBinanceStreamInterval(tf: TerminalTimeframe): string {
+  const apiTf = getRequestParamsForTimeframe(tf).apiTimeframe;
+  return apiTf === "1mo" ? "1M" : apiTf;
+}
+
+export function isIntradayTimeframe(tf: string): boolean {
+  return tf === "1m" || tf === "5m" || tf === "15m" || tf === "30m" || tf === "1h" || tf === "4h";
+}
+
+const IST_TZ = "Asia/Kolkata";
+
+const IST_YEAR_FMT = new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, year: "numeric" });
+const IST_MONTH_FMT = new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, month: "short" });
+const IST_DAY_FMT = new Intl.DateTimeFormat("en-IN", { timeZone: IST_TZ, day: "2-digit", month: "short" });
+const IST_TIME_FMT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: IST_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const IST_TIME_SEC_FMT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: IST_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const IST_FULL_DATE_FMT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: IST_TZ,
+  day: "2-digit",
+  month: "short",
+  year: "2-digit",
+});
+const IST_MONTH_YEAR_FMT = new Intl.DateTimeFormat("en-IN", {
+  timeZone: IST_TZ,
+  month: "short",
+  year: "2-digit",
+});
+
+/** Convert a lightweight-charts Time value (Unix seconds, ISO string, or BusinessDay) to Date. */
+export function chartTimeToDate(time: unknown): Date | null {
+  if (typeof time === "number" && Number.isFinite(time)) {
+    return new Date(time * 1000);
+  }
+  if (typeof time === "string") {
+    const ms = Date.parse(time);
+    return Number.isNaN(ms) ? null : new Date(ms);
+  }
+  if (time && typeof time === "object" && "year" in time && "month" in time && "day" in time) {
+    const bd = time as { year: number; month: number; day: number };
+    return new Date(Date.UTC(bd.year, bd.month - 1, bd.day));
+  }
+  return null;
+}
+
+/** Format chart tick mark label in IST (Asia/Kolkata). TickMarkType: 0=Year, 1=Month, 2=Day, 3=Time, 4=TimeWithSeconds. */
+export function formatChartTickIST(time: unknown, tickMarkType: number): string {
+  const d = chartTimeToDate(time);
+  if (!d) return "";
+  switch (tickMarkType) {
+    case 0:
+      return IST_YEAR_FMT.format(d);
+    case 1:
+      return IST_MONTH_FMT.format(d);
+    case 2:
+      return IST_DAY_FMT.format(d);
+    case 4:
+      return IST_TIME_SEC_FMT.format(d);
+    case 3:
+    default:
+      return IST_TIME_FMT.format(d);
+  }
+}
+
+/** Format crosshair badge / tooltip timestamp in IST (Asia/Kolkata). */
+export function formatChartDateTimeIST(time: unknown, timeframe: string): string {
+  const d = chartTimeToDate(time);
+  if (!d) return String(time ?? "");
+  if (isIntradayTimeframe(timeframe)) {
+    return `${IST_FULL_DATE_FMT.format(d)} ${IST_TIME_FMT.format(d)} IST`;
+  }
+  if (timeframe === "1mo") {
+    return IST_MONTH_YEAR_FMT.format(d);
+  }
+  return IST_FULL_DATE_FMT.format(d);
 }
 
 export function toUnixSeconds(iso: string): number {

@@ -34,8 +34,9 @@ import { PaperBottomTab } from "@/components/terminal/paper/PaperBottomTab";
 
 import { ServerWakingBanner } from "@/components/terminal/ServerWakingBanner";
 import {
+  TIMEFRAME_LABELS,
   computeDataBadgeState,
-  getDefaultRangeForTimeframe,
+  getRequestParamsForTimeframe,
   getSupportedTimeframes,
   type ActiveStrategyBadge,
   type ChartMarkerInput,
@@ -357,10 +358,10 @@ export default function TerminalPage() {
   const loadCandles = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     try {
       const res = await fetch(
-        `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+        `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${apiTimeframe}&range=${rangeKey}`,
         { credentials: "include" }
       );
       if (!res.ok) {
@@ -408,9 +409,9 @@ export default function TerminalPage() {
       const t = setTimeout(() => setCompareCandles([]), 0);
       return () => clearTimeout(t);
     }
-    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     fetch(
-      `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(compareSymbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+      `${API_BASE}/terminal/data/candles?symbol=${encodeURIComponent(compareSymbol)}&market=${market}&timeframe=${apiTimeframe}&range=${rangeKey}`,
       { credentials: "include" }
     )
       .then((r) => (r.ok ? r.json() : null))
@@ -456,7 +457,7 @@ export default function TerminalPage() {
     }
     if (loading || candles.length === 0) return;
     let active = true;
-    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     fetch(`${API_BASE}/terminal/backtest/overlay`, {
       method: "POST",
       credentials: "include",
@@ -464,7 +465,7 @@ export default function TerminalPage() {
       body: JSON.stringify({
         symbol,
         market,
-        timeframe,
+        timeframe: apiTimeframe,
         range: rangeKey,
         strategy_ids: selectedStrategyIds,
       }),
@@ -493,10 +494,10 @@ export default function TerminalPage() {
   useEffect(() => {
     if (loading || candles.length === 0) return;
     let active = true;
-    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
 
     fetch(
-      `${API_BASE}/terminal/intelligence/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+      `${API_BASE}/terminal/intelligence/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${apiTimeframe}&range=${rangeKey}`,
       { credentials: "include" }
     )
       .then((r) => (r.ok ? r.json() : null))
@@ -518,7 +519,7 @@ export default function TerminalPage() {
 
     if (role !== "anonymous") {
       fetch(
-        `${API_BASE}/terminal/patterns/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${timeframe}&range=${rangeKey}`,
+        `${API_BASE}/terminal/patterns/analyze?symbol=${encodeURIComponent(symbol)}&market=${market}&timeframe=${apiTimeframe}&range=${rangeKey}`,
         { credentials: "include" }
       )
         .then((r) => (r.ok ? r.json() : null))
@@ -552,7 +553,7 @@ export default function TerminalPage() {
       const t = setTimeout(() => setIndicatorResults({}), 0);
       return () => clearTimeout(t);
     }
-    const rangeKey = getDefaultRangeForTimeframe(timeframe);
+    const { apiTimeframe, range: rangeKey } = getRequestParamsForTimeframe(timeframe);
     fetch(`${API_BASE}/terminal/indicators/compute`, {
       method: "POST",
       credentials: "include",
@@ -560,7 +561,7 @@ export default function TerminalPage() {
       body: JSON.stringify({
         symbol,
         market,
-        timeframe,
+        timeframe: apiTimeframe,
         range: rangeKey,
         indicators: selectedIndicators,
       }),
@@ -963,7 +964,7 @@ export default function TerminalPage() {
           >
             {supportedTFs.map((tf) => (
               <option key={tf} value={tf}>
-                {tf}
+                {TIMEFRAME_LABELS[tf]}
               </option>
             ))}
           </select>
@@ -1159,6 +1160,7 @@ export default function TerminalPage() {
             <TerminalChart
               symbol={symbol}
               currency={currency}
+              timeframe={timeframe}
               candles={candles}
               liveCandle={liveCandle}
               compareSymbol={compareSymbol}
@@ -1343,7 +1345,11 @@ export default function TerminalPage() {
             className="overflow-y-auto border-t border-slate-800 bg-[#131C2E] p-2"
           >
             {bottomTab === "backtest" && (
-              <BacktestPanelTerminal symbol={symbol} market={market} timeframe={timeframe} />
+              <BacktestPanelTerminal
+                symbol={symbol}
+                market={market}
+                timeframe={getRequestParamsForTimeframe(timeframe).apiTimeframe as TerminalTimeframe}
+              />
             )}
             {bottomTab === "paper" && (
               <PaperBottomTab
@@ -1360,7 +1366,7 @@ export default function TerminalPage() {
             {bottomTab === "scanner" && (
               <ScannerTab
                 market={market}
-                timeframe={timeframe}
+                timeframe={getRequestParamsForTimeframe(timeframe).apiTimeframe as TerminalTimeframe}
                 onSelectSymbol={(sym) => {
                   setSymbol(sym);
                   setSearchInput(sym);

@@ -20,6 +20,9 @@ import {
 } from "lightweight-charts";
 import { Eye, EyeOff, Maximize2, Minimize2, RotateCcw, Table2, X } from "lucide-react";
 import {
+  formatChartDateTimeIST,
+  formatChartTickIST,
+  isIntradayTimeframe,
   normalizeComparePercent,
   toHeikinAshi,
   toUnixSeconds,
@@ -35,6 +38,7 @@ import { DrawingLayer } from "./DrawingLayer";
 interface TerminalChartProps {
   symbol: string;
   currency: string;
+  timeframe?: string;
   candles: TerminalCandleDTO[];
   liveCandle?: TerminalCandleDTO | null;
   compareSymbol?: string | null;
@@ -72,6 +76,7 @@ interface TooltipData {
 export function TerminalChart({
   symbol,
   currency,
+  timeframe = "1d",
   candles,
   liveCandle = null,
   compareSymbol = null,
@@ -156,9 +161,14 @@ export function TerminalChart({
 
     const initW = el.clientWidth || 720;
     const initH = Math.max(220, el.clientHeight || height || 400);
+    const isIntraday = isIntradayTimeframe(timeframe);
     const chart = createChart(el, {
       width: initW,
       height: initH,
+      localization: {
+        locale: "en-IN",
+        timeFormatter: (time: Time) => formatChartDateTimeIST(time, timeframe),
+      },
       layout: {
         background: { type: ColorType.Solid, color: isDark ? "#0B1220" : "#FFFFFF" },
         textColor: isDark ? "#CBD5E1" : "#334155",
@@ -180,8 +190,9 @@ export function TerminalChart({
       },
       timeScale: {
         borderColor: isDark ? "#1E293B" : "#CBD5E1",
-        timeVisible: true,
+        timeVisible: isIntraday,
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: number) => formatChartTickIST(time, tickMarkType),
       },
       kineticScroll: {
         mouse: true,
@@ -286,12 +297,12 @@ export function TerminalChart({
         return;
       }
       const tNum = Number(param.time);
-      const tStr = Number.isFinite(tNum) ? new Date(tNum * 1000).toISOString().replace("T", " ").slice(0, 16) : String(param.time);
+      const tStr = formatChartDateTimeIST(param.time, timeframe);
       const closeVal = d.close ?? d.value ?? 0;
       setTooltip({ time: tStr, open: d.open ?? closeVal, high: d.high ?? closeVal, low: d.low ?? closeVal, close: closeVal, volume: volumeByTime.get(tNum) ?? 0 });
     });
 
-    const fitKey = `${symbol}:${chartType}:${candles.length}`;
+    const fitKey = `${symbol}:${chartType}:${timeframe}:${candles.length}`;
     if (hasFittedRef.current !== fitKey) {
       chart.timeScale().fitContent();
       hasFittedRef.current = fitKey;
@@ -317,7 +328,7 @@ export function TerminalChart({
       mainSeriesRef.current = null;
       volSeriesRef.current = null;
     };
-  }, [symbol, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
+  }, [symbol, timeframe, displayCandles, candles, chartType, isDark, logScale, height, compareSymbol, compareCandles, indicatorOverlays, upColor, downColor, volumeByTime, volRemoved]);
 
   // Update strategy + candlestick pattern markers WITHOUT rebuilding the chart
   useEffect(() => {
@@ -463,7 +474,7 @@ export function TerminalChart({
           <span className="font-bold text-white">{symbol}</span>
           {tooltip ? (
             <>
-              <span className="hidden sm:inline">{tooltip.time} UTC</span>
+              <span className="hidden sm:inline">{tooltip.time}</span>
               <span>O: {tooltip.open.toFixed(2)}</span>
               <span>H: {tooltip.high.toFixed(2)}</span>
               <span>L: {tooltip.low.toFixed(2)}</span>
@@ -569,7 +580,7 @@ export function TerminalChart({
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-slate-700 text-slate-400">
-                <th className="py-1.5 pr-3">Timestamp (UTC)</th>
+                <th className="py-1.5 pr-3">Timestamp (IST)</th>
                 <th className="py-1.5 pr-3">Open</th>
                 <th className="py-1.5 pr-3">High</th>
                 <th className="py-1.5 pr-3">Low</th>
@@ -580,7 +591,7 @@ export function TerminalChart({
             <tbody>
               {candles.slice(-50).reverse().map((c) => (
                 <tr key={c.timestamp} className="border-b border-slate-800/70">
-                  <td className="py-1 pr-3">{c.timestamp}</td>
+                  <td className="py-1 pr-3">{formatChartDateTimeIST(c.timestamp, timeframe)}</td>
                   <td className="py-1 pr-3">{c.open.toFixed(2)}</td>
                   <td className="py-1 pr-3">{c.high.toFixed(2)}</td>
                   <td className="py-1 pr-3">{c.low.toFixed(2)}</td>

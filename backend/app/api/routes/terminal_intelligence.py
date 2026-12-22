@@ -23,7 +23,7 @@ from app.terminal.intelligence.learn_content import LEARN_GUIDE
 router = APIRouter(prefix="/terminal/intelligence", tags=["terminal-intelligence"])
 
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9&\-\.\^=_]{1,24}$")
-ALLOWED_TIMEFRAMES = {"1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"}
+ALLOWED_TIMEFRAMES = {"1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"}
 ALLOWED_RANGES = {"1d", "5d", "1w", "1mo", "3mo", "6mo", "1y", "5y"}
 
 

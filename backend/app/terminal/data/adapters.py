@@ -53,6 +53,7 @@ TIMEFRAME_TO_EXISTING_INTERVAL: dict[str, IntervalEnum] = {
     "1h": IntervalEnum.H1,
     "1d": IntervalEnum.D1,
     "1w": IntervalEnum.WK1,
+    "1mo": IntervalEnum.MO1,
 }
 
 COINGECKO_ID_MAP = {
@@ -368,6 +369,7 @@ class BinanceAdapter(BaseMarketAdapter):
         "4h": "4h",
         "1d": "1d",
         "1w": "1w",
+        "1mo": "1M",
     }
 
     async def get_candles(
@@ -445,6 +447,7 @@ class BybitAdapter(BaseMarketAdapter):
         "4h": "240",
         "1d": "D",
         "1w": "W",
+        "1mo": "M",
     }
 
     async def get_candles(
@@ -535,6 +538,7 @@ class OkxAdapter(BaseMarketAdapter):
         "4h": "4H",
         "1d": "1D",
         "1w": "1W",
+        "1mo": "1M",
     }
 
     async def get_candles(
@@ -715,7 +719,7 @@ class TwelveDataAdapter(BaseMarketAdapter):
         key = get_settings().twelvedata_api_key.strip()
         if not key:
             raise RuntimeError("TWELVEDATA_API_KEY not configured.")
-        td_tf = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week"}.get(timeframe.lower(), "1day")
+        td_tf = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week", "1mo": "1month"}.get(timeframe.lower(), "1day")
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
             res = await client.get(
                 "https://api.twelvedata.com/time_series",

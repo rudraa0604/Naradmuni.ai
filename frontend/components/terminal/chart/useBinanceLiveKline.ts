@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { normalizeBinancePair, type TerminalCandleDTO, type TerminalMarket, type TerminalTimeframe } from "./chartUtils";
+import {
+  getBinanceStreamInterval,
+  normalizeBinancePair,
+  type TerminalCandleDTO,
+  type TerminalMarket,
+  type TerminalTimeframe,
+} from "./chartUtils";
 
 const WS_BASE = (process.env.NEXT_PUBLIC_BINANCE_WS_URL || "wss://stream.binance.com:9443/ws").replace(/\/$/, "");
 
@@ -35,7 +41,8 @@ export function useBinanceLiveKline(params: {
     let attempts = 0;
 
     const pair = normalizeBinancePair(symbol).toLowerCase();
-    const streamUrl = `${WS_BASE}/${pair}@kline_${timeframe}`;
+    const streamInterval = getBinanceStreamInterval(timeframe);
+    const streamUrl = `${WS_BASE}/${pair}@kline_${streamInterval}`;
 
     const connect = () => {
       if (closedByUser) return;

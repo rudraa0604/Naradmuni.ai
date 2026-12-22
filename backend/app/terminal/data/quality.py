@@ -19,6 +19,7 @@ TIMEFRAME_SECONDS: dict[str, int] = {
     "4h": 14400,
     "1d": 86400,
     "1w": 604800,
+    "1mo": 2592000,
 }
 
 
