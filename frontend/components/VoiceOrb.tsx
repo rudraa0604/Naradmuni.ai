@@ -651,8 +651,8 @@ export function VoiceOrb() {
   const startWakeListening = useCallback(async () => {
     const SpeechRec = getSpeechRecognitionCtor();
 
-    const greetHi = "नमस्कार, बताइए आपको किस शेयर के बारे में जानकारी चाहिए?";
-    const greetEn = "Hello, please tell me which share you would like information about?";
+    const greetHi = "नमस्कार, मैं नारदमुनि हूँ। बताइए आपको किस शेयर, क्रिप्टो, गोल्ड, सिल्वर या ग्लोबल मार्केट के बारे में जानकारी चाहिए?";
+    const greetEn = "Hello, I am Naradmuni. Please tell me which share, crypto, gold, silver, or global market you would like information about?";
     const greetCaption = `${greetHi} · ${greetEn}`;
     const greetLang = speechLang.startsWith("hi") ? "hi" : "en";
 
