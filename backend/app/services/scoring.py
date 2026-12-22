@@ -234,8 +234,20 @@ def compute_score(
     elif beat_count == 0 and valid_bts:
         risk_factors.append("None of the 4 tested strategies beat buy-and-hold in the recent test period.")
 
-    total_score = 0 if available_inputs == 0 else _clamp(tech_score + fund_score + news_score + bt_score, 0, 100)
-    coverage_pct = round((available_inputs / total_inputs) * 100.0, 1)
+    # Non-equity assets (Crypto, Commodities, Forex, Indices) do not have company fundamentals.
+    # Evaluate them honestly on Technical (40) + News (20) + Backtest (10), scaled to 0-100 without inventing ratios.
+    sym_u = str(overview.symbol or "").upper()
+    is_non_equity = sym_u.startswith("^") or sym_u.endswith(("-USD", "=F", "=X")) or sym_u == "NIFTY_FIN_SERVICE.NS"
+
+    if is_non_equity:
+        non_eq_total = 10  # 8 technical + 1 news + 1 backtest
+        non_eq_avail = sum(1 for x in tech_checks if x is not None) + (1 if news.data_available else 0) + (1 if valid_bts else 0)
+        raw_70 = tech_score + news_score + bt_score
+        total_score = 0 if non_eq_avail == 0 else _clamp((raw_70 / 70.0) * 100.0, 0, 100)
+        coverage_pct = round((non_eq_avail / non_eq_total) * 100.0, 1)
+    else:
+        total_score = 0 if available_inputs == 0 else _clamp(tech_score + fund_score + news_score + bt_score, 0, 100)
+        coverage_pct = round((available_inputs / total_inputs) * 100.0, 1)
 
     if coverage_pct < 60.0:
         label: SignalLabel = "Not enough data"
@@ -249,8 +261,11 @@ def compute_score(
             label = "Bearish"
 
         tech_bull = tech_score >= 24
-        fund_bull = fund_score >= 18
-        agree = (tech_bull == fund_bull)
+        if is_non_equity:
+            agree = (news_score >= 11) == tech_bull
+        else:
+            fund_bull = fund_score >= 18
+            agree = (tech_bull == fund_bull)
         if coverage_pct >= 90.0 and agree:
             confidence = "High"
         elif coverage_pct >= 75.0:

@@ -7,8 +7,42 @@ export function formatINR(value: number | null | undefined): string {
   }).format(value);
 }
 
-export function formatMarketCap(value: number | null | undefined): string {
+export function formatPrice(value: number | null | undefined, currency?: string | null): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const cur = (currency || "INR").toUpperCase();
+  if (cur === "PTS" || cur === "INDEX") {
+    return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value);
+  }
+  if (cur === "USD") {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: value < 1 ? 4 : 2,
+    }).format(value);
+  }
+  if (cur !== "INR") {
+    try {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: cur,
+        maximumFractionDigits: 2,
+      }).format(value);
+    } catch {
+      return `${value.toFixed(2)} ${cur}`;
+    }
+  }
+  return formatINR(value);
+}
+
+export function formatMarketCap(value: number | null | undefined, currency?: string | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const cur = (currency || "INR").toUpperCase();
+  if (cur === "USD") {
+    if (value >= 1e12) return `$${(value / 1e12).toFixed(2)}T`;
+    if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+    if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
+    return `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)}`;
+  }
   const crore = value / 1e7;
   if (crore >= 100000) {
     return `₹${(crore / 100000).toFixed(2)} Lakh Cr`;

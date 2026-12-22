@@ -5,7 +5,7 @@ import re
 
 from app.schemas.voice import ParsedVoiceIntent
 from app.services.llm import generate_json
-from app.services.symbols import devanagari_to_roman, load_aliases, search_symbols
+from app.services.symbols import devanagari_to_roman, load_all_aliases, search_symbols
 
 logger = logging.getLogger("naradmuni.voice_intent")
 
@@ -150,7 +150,17 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
     elif re.search(r"\b(1\s*month|1\s*mahine|1m)\b", lower) or "1 महीने" in text:
         timeframe = "1M"
 
-    aliases = load_aliases()
+    # Explicit global market / option chain queries check before fuzzy symbol search
+    if any(
+        k in lower
+        for k in (
+            "global market", "international market", "international news", "us market",
+            "over global", "world market", "इंटरनेशनल", "अंतरराष्ट्रीय", "ग्लोबल मार्केट", "ऑल ओवर ग्लोबल",
+        )
+    ):
+        return ParsedVoiceIntent(intent="global_market", language=lang, is_question=True)  # type: ignore[arg-type]
+
+    aliases = load_all_aliases()
     roman_full = devanagari_to_roman(text).lower()
     for alias_key in sorted(aliases.keys(), key=len, reverse=True):
         if _alias_matches(alias_key, lower) or _alias_matches(alias_key, roman_full):
@@ -182,11 +192,16 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
     if any(
         k in lower
         for k in (
-            "global market", "international market", "international news", "us market",
-            "nasdaq", "dow jones", "crude oil", "इंटरनेशनल", "अंतरराष्ट्रीय", "ग्लोबल मार्केट",
+            "option chain", "option market", "options chain", "ऑप्शन चेन", "ऑप्शन मार्केट",
         )
     ):
-        return ParsedVoiceIntent(intent="global_market", language=lang, is_question=True)  # type: ignore[arg-type]
+        return ParsedVoiceIntent(
+            intent="analyze_stock",
+            symbol_text="nifty",
+            timeframe=timeframe,  # type: ignore[arg-type]
+            language=lang,  # type: ignore[arg-type]
+            is_question=is_q,
+        )
 
     if is_q or any(
         k in lower

@@ -3,26 +3,24 @@ import re
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
-SYMBOL_PATTERN = re.compile(r"^[A-Z0-9&\-\.]{1,20}$")
-
-
-INDEX_OUTPUT_PATTERN = re.compile(r"^[A-Z0-9&\-\.\^_]{1,25}$")
+SYMBOL_PATTERN = re.compile(r"^[A-Z0-9&\-\.\^=_]{1,20}$")
+INDEX_OUTPUT_PATTERN = re.compile(r"^[A-Z0-9&\-\.\^=_]{1,25}$")
 
 
 def validate_symbol_str(value: str) -> str:
+    from app.services.symbols import normalize_universal_symbol
+
     cleaned = value.strip().upper()
     if not SYMBOL_PATTERN.match(cleaned):
         raise ValueError("Invalid symbol format.")
-    if not cleaned.endswith((".NS", ".BO")):
-        cleaned = f"{cleaned}.NS"
-    return cleaned
+    return normalize_universal_symbol(cleaned)
 
 
 def validate_history_symbol_str(value: str) -> str:
     cleaned = value.strip().upper()
-    if cleaned.startswith("^") or cleaned.startswith("NIFTY_"):
-        if not INDEX_OUTPUT_PATTERN.match(cleaned):
-            raise ValueError("Invalid symbol format.")
+    if not INDEX_OUTPUT_PATTERN.match(cleaned):
+        raise ValueError("Invalid symbol format.")
+    if cleaned.startswith("^") or cleaned.startswith("NIFTY_") or cleaned.endswith(("=F", "=X", "-USD")):
         return cleaned
     return validate_symbol_str(cleaned)
 

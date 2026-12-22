@@ -128,18 +128,36 @@ async def get_news(symbol: str, limit: int = 15) -> NewsResponse:
             return cached
 
     entry = get_symbol_entry(fetch_sym)
+    is_non_in = fetch_sym.endswith(("-USD", "=F", "=X")) or (
+        not fetch_sym.endswith((".NS", ".BO")) and fetch_sym not in market_data.INDEX_FRIENDLY_NAMES
+    )
     company_name = (
-        entry.name.replace(" Ltd.", "").replace(" Limited", "").strip()
+        entry.name.replace(" Ltd.", "").replace(" Limited", "").replace(" (COMEX)", "").strip()
         if entry
         else fetch_sym.removesuffix(".NS").removesuffix(".BO")
     )
-    query_india = f"{company_name} share NSE"
-    query_deals = f'"{company_name}" (deal OR order OR partnership OR contract OR tie-up OR export)'
+    if fetch_sym.endswith("-USD"):
+        query_primary = f"{company_name} crypto price news"
+        query_secondary = f"{company_name} market outlook"
+        gl, hl = "US", "en-US"
+    elif fetch_sym.endswith("=F"):
+        query_primary = f"{company_name} price news"
+        query_secondary = f"{company_name} global market"
+        gl, hl = "US", "en-US"
+    elif is_non_in:
+        query_primary = f"{company_name} stock market news"
+        query_secondary = f"{company_name} earnings outlook"
+        gl, hl = "US", "en-US"
+    else:
+        query_primary = f"{company_name} share NSE"
+        query_secondary = f'"{company_name}" (deal OR order OR partnership OR contract OR tie-up OR export)'
+        gl, hl = "IN", "en-IN"
+
     as_of = market_data.ist_now_iso()
 
     india_entries, deal_entries = await asyncio.gather(
-        _fetch_rss_entries(query_india, gl="IN", hl="en-IN"),
-        _fetch_rss_entries(query_deals, gl="IN", hl="en-IN"),
+        _fetch_rss_entries(query_primary, gl=gl, hl=hl),
+        _fetch_rss_entries(query_secondary, gl=gl, hl=hl),
     )
     yf_entries: list[dict] = []
     if not india_entries and not deal_entries:

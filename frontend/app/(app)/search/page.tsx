@@ -13,8 +13,8 @@ import {
 } from "@/lib/api";
 import {
   formatAsOf,
-  formatINR,
   formatMarketCap,
+  formatPrice,
   formatSignedPct,
 } from "@/lib/format";
 import type {
@@ -47,9 +47,11 @@ const StockChart = dynamic(
 const QUICK_PICKS = [
   { label: "TCS", symbol: "TCS.NS" },
   { label: "Reliance", symbol: "RELIANCE.NS" },
-  { label: "HDFC Bank", symbol: "HDFCBANK.NS" },
-  { label: "Infosys", symbol: "INFY.NS" },
-  { label: "Tata Motors", symbol: "TMPV.NS" },
+  { label: "NIFTY 50", symbol: "^NSEI" },
+  { label: "Bitcoin", symbol: "BTC-USD" },
+  { label: "Gold", symbol: "GC=F" },
+  { label: "Silver", symbol: "SI=F" },
+  { label: "Apple", symbol: "AAPL" },
 ];
 
 function SearchPageInner() {
@@ -326,7 +328,7 @@ function SearchPageInner() {
 
               <div className="mt-4 flex flex-wrap items-baseline gap-4">
                 <span className="tabular-nums text-3xl font-bold text-[#0F172A]">
-                  {formatINR(data.overview.price)}
+                  {formatPrice(data.overview.price, data.overview.currency)}
                 </span>
                 <span
                   className={`tabular-nums text-sm font-semibold ${
@@ -338,7 +340,7 @@ function SearchPageInner() {
                   }`}
                 >
                   {pctInfo.arrow} {data.overview.change !== null && data.overview.change > 0 ? "+" : ""}
-                  {formatINR(data.overview.change)} ({pctInfo.text})
+                  {formatPrice(data.overview.change, data.overview.currency)} ({pctInfo.text})
                 </span>
               </div>
 
@@ -346,19 +348,19 @@ function SearchPageInner() {
                 <div>
                   <span className="text-[#475569]">Market Cap</span>
                   <p className="tabular-nums mt-0.5 font-semibold text-[#0F172A]">
-                    {formatMarketCap(data.overview.market_cap)}
+                    {formatMarketCap(data.overview.market_cap, data.overview.currency)}
                   </p>
                 </div>
                 <div>
                   <span className="text-[#475569]">52W Range</span>
                   <p className="tabular-nums mt-0.5 font-semibold text-[#0F172A]">
-                    {formatINR(data.overview.week52_low)} – {formatINR(data.overview.week52_high)}
+                    {formatPrice(data.overview.week52_low, data.overview.currency)} – {formatPrice(data.overview.week52_high, data.overview.currency)}
                   </p>
                 </div>
                 <div>
                   <span className="text-[#475569]">Day Range</span>
                   <p className="tabular-nums mt-0.5 font-semibold text-[#0F172A]">
-                    {formatINR(data.overview.day_low)} – {formatINR(data.overview.day_high)}
+                    {formatPrice(data.overview.day_low, data.overview.currency)} – {formatPrice(data.overview.day_high, data.overview.currency)}
                   </p>
                 </div>
                 <div>

@@ -19,7 +19,7 @@ from app.schemas.stocks import (
     StockHistoryResponse,
     StockOverviewResponse,
 )
-from app.services.symbols import get_symbol_entry
+from app.services.symbols import get_symbol_entry, normalize_universal_symbol
 
 logger = logging.getLogger("naradmuni.market_data")
 
@@ -119,11 +119,8 @@ def resolve_fetch_symbol(symbol: str) -> str:
     sym = symbol.strip().upper()
     if sym in INDEX_SYMBOL_MAP:
         return INDEX_SYMBOL_MAP[sym]
-    if sym.startswith("^"):
-        return sym
-    if not sym.endswith((".NS", ".BO")):
-        sym = f"{sym}.NS"
-    return LEGACY_SYMBOL_MAP.get(sym, sym)
+    norm = normalize_universal_symbol(sym)
+    return LEGACY_SYMBOL_MAP.get(norm, norm)
 
 
 def _safe_float(val: Any) -> float | None:
@@ -444,6 +441,33 @@ def _fetch_overview_sync(symbol: str) -> StockOverviewResponse:
     market_cap = _safe_float(info.get("marketCap"))
     quality = _compute_data_quality(df, price, market_cap, mismatch_warning, nse_price)
 
+    def _resolve_exchange(sym: str, info_dict: dict[str, Any]) -> str:
+        if sym.endswith(".BO"):
+            return "BSE"
+        if sym.endswith(".NS"):
+            return "NSE"
+        if sym.endswith("-USD"):
+            return "CRYPTO"
+        if sym.endswith("=F"):
+            return str(info_dict.get("exchange") or "COMEX")
+        if sym.endswith("=X"):
+            return "FOREX"
+        if sym.startswith("^"):
+            return "INDEX"
+        return str(info_dict.get("exchange") or "GLOBAL")
+
+    def _resolve_currency(sym: str, info_dict: dict[str, Any]) -> str:
+        cur = str(info_dict.get("currency") or "").strip().upper()
+        if cur:
+            return cur
+        if sym.endswith((".NS", ".BO")) or sym in INDEX_FRIENDLY_NAMES:
+            return "INR"
+        if sym.endswith("INR=X"):
+            return "INR"
+        if sym.endswith(("-USD", "=F")) or not sym.startswith("^"):
+            return "USD"
+        return "PTS"
+
     data_available = price is not None
     payload = StockOverviewResponse(
         symbol=fetch_sym,
@@ -466,8 +490,8 @@ def _fetch_overview_sync(symbol: str) -> StockOverviewResponse:
         market_cap=market_cap,
         week52_high=week52_high,
         week52_low=week52_low,
-        currency=str(info.get("currency") or "INR"),
-        exchange="BSE" if fetch_sym.endswith(".BO") else "NSE",
+        currency=_resolve_currency(fetch_sym, info),
+        exchange=_resolve_exchange(fetch_sym, info),
         as_of=as_of if info else hist_as_of,
         is_delayed=(quality != "fresh"),
         data_quality=quality,  # type: ignore[arg-type]

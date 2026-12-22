@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from urllib.parse import quote
 import asyncio
 from typing import Any
 from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -88,8 +89,17 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
     risks = " ".join(res.risks[:2]) if res.risks else ""
     top_news = res.news.items[0].title if getattr(res, "news", None) and res.news.items else ""
 
+    cur = str(getattr(res.overview, "currency", "INR") or "INR").upper()
+    is_idx = str(res.symbol).startswith("^") or str(res.symbol) == "NIFTY_FIN_SERVICE.NS"
     if language == "hi":
-        px_part = f"वर्तमान भाव {price} रुपये है" if price is not None else "भाव अभी उपलब्ध नहीं है"
+        if price is None:
+            px_part = "भाव अभी उपलब्ध नहीं है"
+        elif is_idx:
+            px_part = f"वर्तमान स्तर {price} अंक है"
+        elif cur == "USD":
+            px_part = f"वर्तमान भाव {price} डॉलर है"
+        else:
+            px_part = f"वर्तमान भाव {price} रुपये है"
         chg_part = f" (आज {chg:+.2f}% बदलाव)" if chg is not None else ""
         tech_part = f"तकनीकी रुझान {trend} है" + (f" और RSI {rsi} पर है।" if rsi is not None else "।")
         lvl_part = (
@@ -113,7 +123,14 @@ def _format_stock_spoken_summary(res: Any, language: str) -> str:
             "यह केवल शैक्षिक विश्लेषण है, निवेश सलाह नहीं; बाज़ार में जोखिम निहित है।"
         )
 
-    px_part = f"trading at ₹{price}" if price is not None else "price currently unavailable"
+    if price is None:
+        px_part = "price currently unavailable"
+    elif is_idx:
+        px_part = f"trading near {price} points"
+    elif cur == "USD":
+        px_part = f"trading at ${price} USD"
+    else:
+        px_part = f"trading at ₹{price}"
     chg_part = f" ({chg:+.2f}% today)" if chg is not None else ""
     tech_part = f"Technical trend is {trend}" + (f" with RSI at {rsi}." if rsi is not None else ".")
     lvl_part = f" Key support is near {sup} and resistance near {res_lvl}." if sup or res_lvl else ""
@@ -458,7 +475,7 @@ async def voice_command(
             language=reply_lang,
             symbol=target_sym,
             spoken_summary=summary,
-            redirect_to=f"/search?symbol={target_sym}",
+            redirect_to=f"/search?symbol={quote(target_sym, safe='')}",
             data={
                 "symbol": res.symbol,
                 "score": res.score,

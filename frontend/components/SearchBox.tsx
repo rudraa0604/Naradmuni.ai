@@ -16,7 +16,7 @@ const RECENT_KEY = "naradmuni_recent_searches";
 export function SearchBox({
   initialQuery = "",
   onSelectSymbol,
-  placeholder = "Search Indian share (e.g. TCS, Reliance, Tata Motors)...",
+  placeholder = "Search share, crypto (BTC), gold, silver, US stock or index...",
 }: SearchBoxProps) {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<StockSearchItem[]>([]);
@@ -138,7 +138,7 @@ export function SearchBox({
           className="absolute left-0 right-0 top-14 z-30 max-h-80 overflow-y-auto rounded-xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-1.5 shadow-xl"
         >
           {loading && (
-            <div className="px-3 py-2 text-xs text-[#475569]">Searching Nifty 500...</div>
+            <div className="px-3 py-2 text-xs text-[#475569]">Searching Indian &amp; global markets...</div>
           )}
           {!query.trim() && recent.length > 0 && (
             <div className="p-2">

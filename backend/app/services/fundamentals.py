@@ -66,7 +66,11 @@ def _get_sector_pe(sector: str | None) -> float:
 
 
 def _is_index_symbol(fetch_sym: str) -> bool:
-    return fetch_sym.startswith("^") or fetch_sym in market_data.INDEX_FRIENDLY_NAMES
+    return (
+        fetch_sym.startswith("^")
+        or fetch_sym in market_data.INDEX_FRIENDLY_NAMES
+        or fetch_sym.endswith(("-USD", "=F", "=X"))
+    )
 
 
 def _row_latest(df: Any, names: tuple[str, ...]) -> float | None:
