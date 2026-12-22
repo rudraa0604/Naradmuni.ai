@@ -826,10 +826,10 @@ export default function TerminalPage() {
     <div className="flex h-[100dvh] w-full max-w-full flex-col overflow-hidden bg-[#0B1220] text-slate-100">
       <ServerWakingBanner onReady={loadCandles} />
 
-      {/* Responsive Header: 2 neat compact rows on mobile/tablet, sleek single-row TradingView bar on laptop/desktop */}
-      <header className="shrink-0 border-b border-slate-800 bg-[#0F172A] px-2 py-1 xl:flex xl:h-12 xl:items-center xl:justify-between xl:gap-2 xl:py-0">
-        {/* Row 1 (mobile/tablet): Back · Search · Market · Badge · Admin · Intelligence */}
-        <div className="flex items-center justify-between gap-1.5 xl:min-w-0 xl:flex-1">
+      {/* Responsive Header: 2 neat compact rows on mobile/tablet, balanced single-row TradingView bar on laptop/desktop */}
+      <header className="shrink-0 border-b border-slate-800 bg-[#0F172A] px-2 py-1 xl:flex xl:h-12 xl:items-center xl:gap-2 xl:py-0">
+        {/* Row 1 (mobile/tablet): Back · Search · Badge · Admin · Intelligence */}
+        <div className="flex items-center justify-between gap-1.5 xl:shrink-0 xl:justify-start">
           <div className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
@@ -1030,7 +1030,7 @@ export default function TerminalPage() {
         </div>
 
         {/* Right controls (laptop/desktop xl+) */}
-        <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 xl:ml-auto xl:flex">
           {role !== "anonymous" && paperBalance !== null && (
             <button
               type="button"

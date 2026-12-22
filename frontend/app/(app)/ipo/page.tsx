@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { NaradLoader } from "@/components/NaradLoader";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 
@@ -48,6 +49,15 @@ const BROKERS = [
   { name: "Groww Login", url: "https://groww.in/login" },
   { name: "Upstox Login", url: "https://login.upstox.com" },
   { name: "Angel One Login", url: "https://www.angelone.in/login" },
+];
+
+const REGISTRARS = [
+  { name: "KFintech", url: "https://ipostatus.kfintech.com", match: "kfin" },
+  { name: "MUFG Intime (Link Intime)", url: "https://in.mpms.mufg.com/Initial_Offer/public-issues.html", match: "mufg" },
+  { name: "Bigshare Services", url: "https://ipo.bigshareonline.com/IPO_Status.html", match: "bigshare" },
+  { name: "Maashitla Securities", url: "https://maashitla.com", match: "maashitla" },
+  { name: "BSE India (Fallback)", url: "https://www.bseindia.com", match: "bse" },
+  { name: "NSE India (Fallback)", url: "https://www.nseindia.com", match: "nse" },
 ];
 
 function fmtDate(val: string | null): string {
@@ -89,6 +99,28 @@ export default function IpoPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openBrokerId, setOpenBrokerId] = useState<number | null>(null);
+  const [openRegistrarId, setOpenRegistrarId] = useState<number | null>(null);
+
+  // Auto-close any open Apply / Allotment dropdown on scroll or outside click
+  useEffect(() => {
+    if (openBrokerId === null && openRegistrarId === null) return;
+    const closeAll = () => {
+      setOpenBrokerId(null);
+      setOpenRegistrarId(null);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-ipo-popover]")) {
+        closeAll();
+      }
+    };
+    window.addEventListener("scroll", closeAll, { passive: true });
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      window.removeEventListener("scroll", closeAll);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [openBrokerId, openRegistrarId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -250,10 +282,12 @@ export default function IpoPage() {
       {/* Cards */}
       <div className="mt-5">
         {loading ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white/70 p-5" />
-            ))}
+          <div className="py-10">
+            <NaradLoader
+              variant="compact"
+              titleEn="Refreshing latest IPO listings..."
+              titleHi="ताज़ा IPO जानकारी लोड हो रही है..."
+            />
           </div>
         ) : error ? (
           <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
@@ -353,17 +387,20 @@ export default function IpoPage() {
 
                 {/* Action Buttons */}
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                  <div className="relative">
+                  <div className="relative" data-ipo-popover="1">
                     <button
                       type="button"
-                      onClick={() => setOpenBrokerId(openBrokerId === ipo.id ? null : ipo.id)}
+                      onClick={() => {
+                        setOpenRegistrarId(null);
+                        setOpenBrokerId(openBrokerId === ipo.id ? null : ipo.id);
+                      }}
                       className="btn-primary !h-9 !rounded-xl !px-3.5 !text-[11px]"
                     >
                       <span>Apply (UPI/ASBA)</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </button>
                     {openBrokerId === ipo.id && (
-                      <div className="absolute bottom-10 left-0 z-20 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                      <div className="absolute bottom-11 left-0 z-30 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-2xl">
                         <p className="px-2 pb-1 text-[10px] font-semibold text-slate-500">
                           Apply from your own broker or bank (UPI/ASBA):
                         </p>
@@ -384,15 +421,51 @@ export default function IpoPage() {
                     )}
                   </div>
 
-                  <a
-                    href={ipo.registrar_url || "https://www.nseindia.com"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secondary !h-9 !rounded-xl !px-3.5 !text-[11px]"
-                  >
-                    <span>Check Allotment Status</span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
+                  <div className="relative" data-ipo-popover="1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenBrokerId(null);
+                        setOpenRegistrarId(openRegistrarId === ipo.id ? null : ipo.id);
+                      }}
+                      className="btn-secondary !h-9 !rounded-xl !px-3.5 !text-[11px]"
+                    >
+                      <span>Check Allotment Status</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    {openRegistrarId === ipo.id && (
+                      <div className="absolute bottom-11 left-0 z-30 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-2xl sm:left-auto sm:right-0">
+                        <p className="px-2 pb-1 text-[10px] font-semibold text-slate-500">
+                          Select official registrar portal (opens in new tab):
+                        </p>
+                        {REGISTRARS.map((reg) => {
+                          const isMatched = Boolean(
+                            ipo.registrar_name && ipo.registrar_name.toLowerCase().includes(reg.match)
+                          );
+                          return (
+                            <a
+                              key={reg.name}
+                              href={reg.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setOpenRegistrarId(null)}
+                              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                                isMatched
+                                  ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300"
+                                  : "text-slate-800 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span>
+                                {reg.name}
+                                {isMatched ? " (Matched)" : ""}
+                              </span>
+                              <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
                   {ipo.rhp_url && (
                     <a
