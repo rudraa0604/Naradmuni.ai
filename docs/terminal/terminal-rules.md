@@ -3,7 +3,8 @@
 docs/rules.md applies fully to the Terminal: all 23 website rules (privacy, terms, contrast, mobile, cookie banner, 404, meta tags, form validation, server-side validation, login rate limit, argon2, generic errors...), finance safety (section B), coding (C), voice/privacy (D), working rules (E).
 
 ## Extra rules for the Terminal
-1. NO paper trading, virtual accounts, simulated orders, broker orders, auto trading. Ever.
+1. NO real orders, broker orders, or auto trading. Ever.
+   - **OWNER OVERRIDE (2026-12-22):** Educational virtual-money paper trading is authorized **inside `/terminal` only** (zero real orders, zero broker order API calls). `IN LIVE` is restricted to `OWNER_EMAIL` (`PAPER_PUBLIC_LIVE_IN=false` by default). `IN REPLAY` is strictly ≥30 days old (server-enforced). `CRYPTO LIVE` uses Binance public data with a separate USDT wallet.
 2. Zero budget: free and open-source only. If something needs money, stop and tell the owner.
 3. Use only the existing wording rules: Bullish / Neutral / Bearish; never Buy/Sell/sure/guaranteed; no "take a call/put" phrasing. Use the exact disclaimer from rules.md B5.
 4. Every data item shows source name and state: LIVE / DELAYED / HISTORICAL / UNAVAILABLE, plus `as_of`.

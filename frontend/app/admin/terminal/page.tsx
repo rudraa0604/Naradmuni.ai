@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Download, RefreshCw, Shield, Zap } from "lucide-react";
+import { AdminIpoManager } from "@/components/terminal/AdminIpoManager";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 
@@ -312,6 +313,8 @@ export default function AdminTerminalPage() {
       {notice && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">{notice}</div>}
 
       {/* Feature flags */}
+      <AdminIpoManager />
+
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-bold text-[#0F172A]">Feature Flags</h2>
         <div className="mt-4 divide-y divide-slate-100">

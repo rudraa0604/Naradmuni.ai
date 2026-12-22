@@ -7,7 +7,7 @@
 - **Cost Model:** 100% Free-First Architecture (zero paid APIs, brokers, or subscriptions required)
 
 > [!IMPORTANT]
-> **SEBI Educational Disclaimer:** *Investments and trading in securities markets (Equity, Futures, Options, Commodities, Forex & Crypto) carry risk. Naradmuni.ai provides educational data, technical visualization, historical backtests, and rule-based research studies only — it is **not** a SEBI-registered investment advisor or broker. It never places orders, never runs paper-trading accounts, and never emits "Buy", "Sell", "sure shot", or guaranteed-return recommendations. Every financial decision is solely at the user's own judgment and risk.*
+> **SEBI Educational Disclaimer:** *Investments and trading in securities markets (Equity, Futures, Options, Commodities, Forex & Crypto) carry risk. Naradmuni.ai provides educational data, technical visualization, historical backtests, and rule-based research studies only — it is **not** a SEBI-registered investment advisor or broker. It never places real orders. It offers virtual-money paper trading for education only, and never emits "Buy", "Sell", "sure shot", or guaranteed-return recommendations. Every financial decision is solely at the user's own judgment and risk.*
 
 ---
 
@@ -65,6 +65,7 @@ Retail traders and beginners usually jump between separate apps for charts, fund
 | `/live` | Live NSE scanner (*Gainers*, *Losers*, *52W Low*, *52W High*, *Volume Spikes*, *Signals Now*), SSE push + wake-refresh, AI Morning Brief |
 | `/compare` | Side-by-side comparison of any two Indian shares (scores, ratios, valuation, backtest delta) |
 | `/watchlist` (`/saved` redirects here) | Auth-backed saved watchlist + browser `Notification` alerts for S/R proximity & new candlestick patterns |
+| `/ipo` | **IPO Tracker (India):** Open, Upcoming, Closed & Listed tabs, `NEW` badge & alert, RHP links, broker apply links (`Zerodha`/`Groww`/`Upstox`/`Angel One`), official registrar allotment links (zero PAN stored, no GMP/ratings) |
 | `/granth` | *Naradmuni Granth* — 8 illustrated beginner chapters, 12-pattern SVG atlas, search, progress tracker, audio narration & **A4 PDF print** |
 | `/terminal` | **Narad Muni Terminal** — Fullscreen laptop & mobile trading research terminal (`IN`, `GLOBAL`, `CRYPTO`) |
 | `/terminal/data-health` | Public/transparent data provider status, rate budgets, circuit cooldowns & failover log |
@@ -92,6 +93,8 @@ Retail traders and beginners usually jump between separate apps for charts, fund
 | `/terminal/intelligence/*` | Deterministic rule-based `नारद मुनी Intelligence`, closed-candle `alerts_log`, Learn Mode guide |
 | `/terminal/backtest/*` | 10 strategies list, 5-year no-look-ahead backtest, multi-strategy compare, live chart **overlay & auto alerts** |
 | `/terminal/tools/*` | Risk/position calculator, on-demand multi-market scanner, breadth/heatmap, replay slice, calendar & FII/DII status |
+| `/terminal/paper/*` | Virtual-money paper trading inside `/terminal` (wallets, reset w/ archive, quotes, 30d+ replay candles, orders, OCO, positions, trades, analytics, journal, owner-only option chain) |
+| `/ipo/*` | Public IPO tracker (`GET /ipo`) & Admin CRUD/refresh (`/ipo/admin*`) |
 
 ---
 
@@ -174,6 +177,7 @@ Includes search, `localStorage` reading progress, **Listen Chapter** (TTS), insp
 Copy `.env.example` to `backend/.env` and configure:
 - **Required for production:** `ENV=production`, strong `JWT_SECRET`, `ALLOWED_ORIGINS`, `DATABASE_URL`, `OWNER_EMAIL`.
 - **Optional Terminal data keys:** `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `ALPHAVANTAGE_API_KEY`, `COINGECKO_API_KEY`.
+- **Paper Trading (optional broker data for owner `IN_LIVE` only — never places real orders):** `PAPER_PUBLIC_LIVE_IN=false`, `PAPER_STALE_MAX_SECONDS=60`, `PAPER_DEFAULT_INR=1000000`, `PAPER_DEFAULT_USDT=10000`, `PAPER_SLIPPAGE_PCT`, `PAPER_BROKERAGE_FLAT`, `PAPER_STT_SELL_PCT`, `PAPER_EXCHANGE_PCT`, `PAPER_GST_PCT`, `PAPER_STAMP_BUY_PCT`, `PAPER_SEBI_PCT`, `UPSTOX_API_KEY`, `UPSTOX_ACCESS_TOKEN`, `ANGELONE_API_KEY`, `ANGELONE_CLIENT_ID`, `ANGELONE_PIN`, `ANGELONE_TOTP_SECRET`, `FYERS_APP_ID`, `FYERS_ACCESS_TOKEN`.
 - **Optional free LLM keys:** `GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, `NVIDIA_API_KEY`, `HF_API_KEY` (`MISTRAL_ALLOWED=false` by default).
 - **Frontend (`frontend/.env.local`):** `NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1` and `NEXT_PUBLIC_SITE_URL=http://localhost:3000`.
 

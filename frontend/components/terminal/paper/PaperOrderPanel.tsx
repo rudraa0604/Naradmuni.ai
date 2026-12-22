@@ -1,0 +1,408 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { AlertCircle, CheckCircle2, RefreshCw, X } from "lucide-react";
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+
+export type PaperMarketScope = "CRYPTO_LIVE" | "IN_REPLAY" | "IN_LIVE";
+
+interface PaperQuoteDTO {
+  symbol: string;
+  price: number;
+  source: string;
+  data_state: "LIVE" | "DELAYED" | "REPLAY";
+  as_of: string;
+  currency: string;
+}
+
+interface PaperOrderPanelProps {
+  open: boolean;
+  initialSide: "BUY" | "SELL";
+  symbol: string;
+  market: "IN" | "GLOBAL" | "CRYPTO";
+  inLiveAllowed: boolean;
+  signedIn: boolean;
+  onOrderPlaced: () => void;
+  onScopeChange: (scope: PaperMarketScope) => void;
+  marketScope: PaperMarketScope;
+  onClose: () => void;
+}
+
+export function PaperOrderPanel({
+  open,
+  initialSide,
+  symbol,
+  market,
+  inLiveAllowed,
+  signedIn,
+  onOrderPlaced,
+  onScopeChange,
+  marketScope,
+  onClose,
+}: PaperOrderPanelProps) {
+  const [side, setSide] = useState<"BUY" | "SELL">(initialSide);
+  const [orderType, setOrderType] = useState<"MARKET" | "LIMIT" | "SL" | "SL_M">("MARKET");
+  const [qty, setQty] = useState(market === "CRYPTO" ? "0.01" : "1");
+  const [limitPrice, setLimitPrice] = useState("");
+  const [triggerPrice, setTriggerPrice] = useState("");
+  const [targetPrice, setTargetPrice] = useState("");
+  const [instrumentType, setInstrumentType] = useState<"EQ" | "OPT">("EQ");
+  const [optionType, setOptionType] = useState<"CE" | "PE">("CE");
+  const [strike, setStrike] = useState("");
+  const [lotSize, setLotSize] = useState("50");
+  const [quote, setQuote] = useState<PaperQuoteDTO | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSide(initialSide), 0);
+    return () => clearTimeout(t);
+  }, [initialSide]);
+
+  const loadQuote = useCallback(async () => {
+    if (!open || !signedIn) return;
+    setQuoteErr(null);
+    try {
+      const r = await fetch(
+        `${API_BASE}/terminal/paper/quote?symbol=${encodeURIComponent(symbol)}&market_scope=${marketScope}`,
+        { credentials: "include" }
+      );
+      const d = await r.json();
+      if (!r.ok) {
+        setQuote(null);
+        setQuoteErr(d?.detail || "Quote unavailable.");
+        return;
+      }
+      setQuote(d);
+    } catch {
+      setQuote(null);
+      setQuoteErr("Could not reach paper quote endpoint.");
+    }
+  }, [open, signedIn, symbol, marketScope]);
+
+  useEffect(() => {
+    const t = setTimeout(() => void loadQuote(), 0);
+    return () => clearTimeout(t);
+  }, [loadQuote]);
+
+  if (!open) return null;
+
+  const isOptAllowed =
+    marketScope !== "CRYPTO_LIVE" &&
+    (symbol.toUpperCase().includes("NIFTY") || symbol.toUpperCase().includes("SENSEX"));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+    const idemp = `pt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const ocoGroup = targetPrice ? `oco-${Date.now()}` : null;
+    try {
+      const body: Record<string, unknown> = {
+        market_scope: marketScope,
+        idempotency_key: idemp,
+        symbol,
+        side,
+        order_type: orderType,
+        qty: Number(qty),
+        instrument_type: isOptAllowed && instrumentType === "OPT" ? "OPT" : "EQ",
+      };
+      if (orderType === "LIMIT" || orderType === "SL") {
+        if (limitPrice) body.limit_price = Number(limitPrice);
+      }
+      if (orderType === "SL" || orderType === "SL_M") {
+        if (triggerPrice) body.trigger_price = Number(triggerPrice);
+      }
+      if (ocoGroup) body.oco_group_id = ocoGroup;
+      if (body.instrument_type === "OPT") {
+        body.option_type = optionType;
+        if (strike) body.strike = Number(strike);
+        body.lot_size = Math.max(1, Number(lotSize) || 1);
+      }
+
+      const r = await fetch(`${API_BASE}/terminal/paper/orders`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        setFeedback({ ok: false, msg: d?.detail || "Order rejected." });
+        return;
+      }
+
+      // Optional paired OCO Target exit order
+      if (targetPrice && side === "BUY" && d.status === "FILLED") {
+        await fetch(`${API_BASE}/terminal/paper/orders`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            market_scope: marketScope,
+            idempotency_key: `${idemp}-tgt`,
+            symbol,
+            side: "SELL",
+            order_type: "LIMIT",
+            qty: Number(qty),
+            limit_price: Number(targetPrice),
+            oco_group_id: ocoGroup,
+            instrument_type: body.instrument_type,
+          }),
+        }).catch(() => {});
+      }
+
+      setFeedback({
+        ok: true,
+        msg: `Virtual ${d.side} ${d.status}: ${d.qty} ${d.symbol}${d.filled_price ? ` @ ${d.filled_price}` : ""}`,
+      });
+      onOrderPlaced();
+    } catch {
+      setFeedback({ ok: false, msg: "Network error while submitting virtual order." });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const stateBadge =
+    quote?.data_state === "LIVE"
+      ? "bg-[#34D399]/15 text-[#34D399] border-[#34D399]/40"
+      : quote?.data_state === "REPLAY"
+      ? "bg-[#60A5FA]/15 text-[#60A5FA] border-[#60A5FA]/40"
+      : "bg-[#F5B942]/15 text-[#F5B942] border-[#F5B942]/40";
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Close paper order backdrop"
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[1px] sm:hidden"
+      />
+      <aside
+        aria-label="Paper Trading Order Panel"
+        className="fixed inset-y-0 right-0 z-50 flex w-[92vw] max-w-[340px] flex-col border-l border-slate-700 bg-[#0F172A] text-slate-100 shadow-2xl"
+      >
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 px-3">
+          <div>
+            <h2 className="text-xs font-bold text-[#F5B942]">Paper Order (Virtual Only)</h2>
+            <p className="text-[10px] text-slate-400">Never places real broker orders</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close paper order panel"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+          {!signedIn ? (
+            <div className="rounded-xl border border-slate-700 bg-[#131C2E] p-4 text-center">
+              <p className="text-xs text-slate-300">Sign in to use your isolated virtual paper wallet.</p>
+              <Link href="/login" className="mt-3 inline-flex h-9 items-center rounded-lg bg-[#F5B942] px-4 text-xs font-bold text-[#0B1220]">
+                Sign in
+              </Link>
+            </div>
+          ) : (
+            <>
+              {/* Market mode selector */}
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5 text-[10px] font-bold">
+                {(
+                  [
+                    { id: "CRYPTO_LIVE", label: "Crypto LIVE" },
+                    { id: "IN_REPLAY", label: "IN 30d+ Replay" },
+                    { id: "IN_LIVE", label: inLiveAllowed ? "IN LIVE" : "IN LIVE (Owner)" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onScopeChange(m.id)}
+                    className={`rounded-md px-1.5 py-1.5 transition ${
+                      marketScope === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Quote card with mandatory LIVE / DELAYED / REPLAY + timestamp */}
+              <div className="rounded-xl border border-slate-700/80 bg-[#131C2E] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-white">{symbol}</span>
+                  <button type="button" onClick={() => void loadQuote()} aria-label="Refresh paper quote" className="text-slate-400 hover:text-white">
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {quote ? (
+                  <div className="mt-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="tabular-nums text-base font-bold text-white">
+                        {quote.price} <span className="text-[10px] font-normal text-slate-400">{quote.currency}</span>
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold ${stateBadge}`}>
+                        {quote.data_state}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 tabular-nums">
+                      {quote.source} · {new Date(quote.as_of).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[11px] text-[#F87171]">
+                    {quoteErr || "Fetching verified price..."}
+                  </p>
+                )}
+              </div>
+
+              {/* BUY / SELL toggle */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSide("BUY")}
+                  className={`h-9 rounded-lg font-bold transition ${
+                    side === "BUY" ? "bg-[#34D399] text-[#0B1220]" : "border border-slate-700 bg-[#131C2E] text-slate-300"
+                  }`}
+                >
+                  Virtual Buy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSide("SELL")}
+                  className={`h-9 rounded-lg font-bold transition ${
+                    side === "SELL" ? "bg-[#F87171] text-[#0B1220]" : "border border-slate-700 bg-[#131C2E] text-slate-300"
+                  }`}
+                >
+                  Virtual Sell (Exit)
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
+                {isOptAllowed && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button type="button" onClick={() => setInstrumentType("EQ")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "EQ" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
+                      Spot / Equity
+                    </button>
+                    <button type="button" onClick={() => setInstrumentType("OPT")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "OPT" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
+                      Option (CE/PE)
+                    </button>
+                  </div>
+                )}
+
+                {isOptAllowed && instrumentType === "OPT" && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <select value={optionType} onChange={(e) => setOptionType(e.target.value as "CE" | "PE")} className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white">
+                      <option value="CE">CE</option>
+                      <option value="PE">PE</option>
+                    </select>
+                    <input type="number" step="any" value={strike} onChange={(e) => setStrike(e.target.value)} placeholder="Strike" className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white" />
+                    <input type="number" value={lotSize} onChange={(e) => setLotSize(e.target.value)} placeholder="Lot" className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white" />
+                  </div>
+                )}
+
+                <label className="block">
+                  <span className="text-[10px] text-slate-400">Order Type</span>
+                  <select
+                    value={orderType}
+                    onChange={(e) => setOrderType(e.target.value as "MARKET" | "LIMIT" | "SL" | "SL_M")}
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white"
+                  >
+                    <option value="MARKET">Market</option>
+                    <option value="LIMIT">Limit</option>
+                    <option value="SL">Stop Loss (SL)</option>
+                    <option value="SL_M">Stop Loss Market (SL-M)</option>
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[10px] text-slate-400">Quantity</span>
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    min="0.0001"
+                    value={qty}
+                    onChange={(e) => setQty(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                  />
+                </label>
+
+                {(orderType === "LIMIT" || orderType === "SL") && (
+                  <label className="block">
+                    <span className="text-[10px] text-slate-400">Limit Price</span>
+                    <input
+                      required
+                      type="number"
+                      step="any"
+                      value={limitPrice}
+                      onChange={(e) => setLimitPrice(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                    />
+                  </label>
+                )}
+
+                {(orderType === "SL" || orderType === "SL_M") && (
+                  <label className="block">
+                    <span className="text-[10px] text-slate-400">Trigger Price</span>
+                    <input
+                      required
+                      type="number"
+                      step="any"
+                      value={triggerPrice}
+                      onChange={(e) => setTriggerPrice(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                    />
+                  </label>
+                )}
+
+                {side === "BUY" && (
+                  <label className="block">
+                    <span className="text-[10px] text-slate-400">Optional Target (OCO Exit)</span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={targetPrice}
+                      onChange={(e) => setTargetPrice(e.target.value)}
+                      placeholder="Auto places LIMIT exit"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                    />
+                  </label>
+                )}
+
+                {feedback && (
+                  <div
+                    className={`flex items-start gap-1.5 rounded-lg border p-2 text-[11px] ${
+                      feedback.ok
+                        ? "border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]"
+                        : "border-[#F87171]/40 bg-[#F87171]/10 text-[#F87171]"
+                    }`}
+                  >
+                    {feedback.ok ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                    <span>{feedback.msg}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting || !quote}
+                  className={`h-10 w-full rounded-xl font-bold transition disabled:opacity-45 ${
+                    side === "BUY" ? "bg-[#34D399] text-[#0B1220]" : "bg-[#F87171] text-[#0B1220]"
+                  }`}
+                >
+                  {submitting ? "Submitting..." : `Place Virtual ${side}`}
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

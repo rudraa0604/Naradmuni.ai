@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpen,
+  Building2,
   ChevronDown,
   GitCompare,
   Globe,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { href: "/live", label: "Live", icon: Activity, exact: false },
   { href: "/compare", label: "Compare", icon: GitCompare, exact: false },
   { href: "/watchlist", label: "Saved", icon: Bookmark, exact: false },
+  { href: "/ipo", label: "IPO", icon: Building2, exact: false },
   { href: "/granth", label: "Granth", icon: BookOpen, exact: false },
   { href: "/terminal", label: "Terminal", icon: Terminal, exact: false },
 ];
@@ -52,6 +54,7 @@ export function Navbar() {
     "/live": { en: "Live Market", hi: "लाइव मार्केट" },
     "/compare": { en: "Compare Shares", hi: "शेयर तुलना" },
     "/watchlist": { en: "Saved Watchlist", hi: "सेव्ड वॉचलिस्ट" },
+    "/ipo": { en: "IPO Tracker", hi: "आईपीओ ट्रैकर" },
     "/granth": { en: "Naradmuni Granth", hi: "नारदमुनि ग्रंथ" },
     "/login": { en: "Account & Voice", hi: "अकाउंट व वॉइस" },
     "/register": { en: "Create Account", hi: "नया अकाउंट" },

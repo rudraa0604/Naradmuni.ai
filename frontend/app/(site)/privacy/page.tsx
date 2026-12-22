@@ -31,8 +31,11 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-[#0F172A]">1. Account &amp; Watchlist Data</h2>
           <p className="mt-2">
             When you create an account, we store your email address, an argon2id one-way
-            password hash (we never store plain passwords), and the stock symbols you save
-            to your watchlist. Login sessions use an HTTP-only cookie.
+            password hash (we never store plain passwords), the stock symbols you save
+            to your watchlist, and any virtual-money paper trading wallets, orders, trades,
+            and journal notes you create inside <code>/terminal</code>. Paper trading uses
+            virtual balances only — we never collect brokerage passwords, real funds, PAN,
+            DP ID, or IPO application numbers. Login sessions use an HTTP-only cookie.
           </p>
         </section>
 

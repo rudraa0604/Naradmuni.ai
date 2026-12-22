@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.routes import auth, health, market, options, stocks, terminal, terminal_backtest, terminal_data, terminal_indicators, terminal_intelligence, terminal_patterns, terminal_tools, ui, voice, watchlist
+from app.api.routes import auth, health, ipo, market, options, stocks, terminal, terminal_backtest, terminal_data, terminal_indicators, terminal_intelligence, terminal_paper, terminal_patterns, terminal_tools, ui, voice, watchlist
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import new_request_id, request_id_ctx, setup_logging
@@ -104,3 +104,5 @@ app.include_router(terminal_patterns.router, prefix="/api/v1")
 app.include_router(terminal_intelligence.router, prefix="/api/v1")
 app.include_router(terminal_backtest.router, prefix="/api/v1")
 app.include_router(terminal_tools.router, prefix="/api/v1")
+app.include_router(ipo.router, prefix="/api/v1")
+app.include_router(terminal_paper.router, prefix="/api/v1")

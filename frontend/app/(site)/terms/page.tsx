@@ -31,10 +31,12 @@ export default function TermsPage() {
             1. Educational Research Only (Not SEBI Advice)
           </h2>
           <p className="mt-2">
-            Naradmuni.ai is an educational stock research and data aggregation tool for Indian
-            equities. Naradmuni.ai is NOT a SEBI-registered investment advisor or research analyst.
-            Nothing on this site or spoken by the voice assistant is a recommendation to buy,
-            sell, or hold any security.
+            Naradmuni.ai is an educational stock research and data aggregation tool for Indian,
+            global, and crypto markets. Naradmuni.ai is NOT a SEBI-registered investment advisor,
+            broker, or research analyst. It never places real orders. It offers virtual-money
+            paper trading inside <code>/terminal</code> for education only, and nothing on this
+            site or spoken by the voice assistant is a recommendation to buy, sell, or hold any
+            security.
           </p>
         </section>
 

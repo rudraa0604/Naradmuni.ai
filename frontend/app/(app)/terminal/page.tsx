@@ -24,10 +24,13 @@ import {
   Shield,
   SlidersHorizontal,
   Sun,
+  Wallet,
   X,
 } from "lucide-react";
 import { DrawingToolbar, type ActiveChartTool } from "@/components/terminal/chart/DrawingToolbar";
 import { MarketsExplorer, type ExplorerInstrument } from "@/components/terminal/MarketsExplorer";
+import { PaperOrderPanel, type PaperMarketScope } from "@/components/terminal/paper/PaperOrderPanel";
+import { PaperBottomTab } from "@/components/terminal/paper/PaperBottomTab";
 
 import { ServerWakingBanner } from "@/components/terminal/ServerWakingBanner";
 import {
@@ -94,6 +97,7 @@ const CHART_TYPES: { id: TerminalChartType; label: string }[] = [
 const BOTTOM_TABS = [
   { id: "scanner", label: "Scanner", icon: Activity },
   { id: "backtest", label: "Backtest", icon: BarChart3 },
+  { id: "paper", label: "Paper", icon: Wallet },
   { id: "risk", label: "Risk", icon: Calculator },
   { id: "watchlist", label: "Watchlist", icon: BookOpen },
   { id: "health", label: "Data Health", icon: Database },
@@ -162,6 +166,13 @@ export default function TerminalPage() {
   const [drawingsHidden, setDrawingsHidden] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [role, setRole] = useState<string>("anonymous");
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [paperSide, setPaperSide] = useState<"BUY" | "SELL">("BUY");
+  const [paperScope, setPaperScope] = useState<PaperMarketScope>("IN_REPLAY");
+  const [paperBalance, setPaperBalance] = useState<number | null>(null);
+  const [paperCurrency, setPaperCurrency] = useState<string>("INR");
+  const [inLiveAllowed, setInLiveAllowed] = useState(false);
+  const [paperRefreshTick, setPaperRefreshTick] = useState(0);
 
   const [candles, setCandles] = useState<TerminalCandleDTO[]>([]);
   const [currency, setCurrency] = useState("INR");
@@ -312,6 +323,24 @@ export default function TerminalPage() {
       active = false;
     };
   }, []);
+
+  // Load virtual paper wallet when signed in & market changes
+  useEffect(() => {
+    if (role === "anonymous") return;
+    let active = true;
+    fetch(`${API_BASE}/terminal/paper/wallet?market_scope=${paperScope}`, { credentials: "include" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d) return;
+        setPaperBalance(Number(d.balance));
+        setPaperCurrency(String(d.currency));
+        setInLiveAllowed(Boolean(d.in_live_allowed));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [role, paperScope, paperRefreshTick]);
 
   // Load candles (stable callback — NO infinite loop!)
   const loadCandles = useCallback(async () => {
@@ -1003,6 +1032,24 @@ export default function TerminalPage() {
 
         {/* Right controls (laptop/desktop xl+) */}
         <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
+          {role !== "anonymous" && paperBalance !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                setBottomTab("paper");
+                setDrawerOpen(true);
+              }}
+              title="Virtual paper trading balance (education only)"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-[#F5B942]/45 bg-[#F5B942]/10 px-2.5 text-[10px] font-bold text-[#F5B942] tabular-nums hover:bg-[#F5B942]/20"
+            >
+              <Wallet className="h-3 w-3" aria-hidden="true" />
+              <span>
+                {paperCurrency === "INR" ? "₹" : ""}
+                {paperBalance.toLocaleString(paperCurrency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}
+                {paperCurrency !== "INR" ? ` ${paperCurrency}` : ""}
+              </span>
+            </button>
+          )}
           <span
             title={`${badgeState} · ${source}${cached && cacheAge !== null ? ` (${cacheAge}s)` : ""}`}
             className={`inline-flex h-7 items-center whitespace-nowrap rounded-full border px-2 text-[10px] font-bold 2xl:px-2.5 ${badgeStyle}`}
@@ -1119,7 +1166,32 @@ export default function TerminalPage() {
 
         {/* Center chart filling 100% remaining viewport */}
         <section className="flex flex-1 min-w-0 min-h-0 flex-col p-1.5">
-          <div className="flex-1 min-h-0 w-full">
+          <div className="relative flex-1 min-h-0 w-full">
+            {/* Compact Paper Buy/Sell triggers (virtual money only) */}
+            <div className="absolute right-20 top-2 z-20 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
+                  setPaperSide("BUY");
+                  setPaperOpen(true);
+                }}
+                className="h-6 rounded-md border border-[#34D399]/60 bg-[#34D399]/90 px-2 text-[10px] font-extrabold text-[#0B1220] shadow-sm hover:bg-[#34D399]"
+              >
+                Buy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : inLiveAllowed ? "IN_LIVE" : "IN_REPLAY");
+                  setPaperSide("SELL");
+                  setPaperOpen(true);
+                }}
+                className="h-6 rounded-md border border-[#F87171]/60 bg-[#F87171]/90 px-2 text-[10px] font-extrabold text-[#0B1220] shadow-sm hover:bg-[#F87171]"
+              >
+                Sell
+              </button>
+            </div>
             <TerminalChart
               symbol={symbol}
               currency={currency}
@@ -1303,6 +1375,17 @@ export default function TerminalPage() {
             {bottomTab === "backtest" && (
               <BacktestPanelTerminal symbol={symbol} market={market} timeframe={timeframe} />
             )}
+            {bottomTab === "paper" && (
+              <PaperBottomTab
+                marketScope={paperScope}
+                signedIn={role !== "anonymous"}
+                refreshToken={paperRefreshTick}
+                onWalletChange={(bal, curr) => {
+                  setPaperBalance(bal);
+                  setPaperCurrency(curr);
+                }}
+              />
+            )}
             {bottomTab === "risk" && <RiskCalculatorTab />}
             {bottomTab === "scanner" && (
               <ScannerTab
@@ -1350,6 +1433,19 @@ export default function TerminalPage() {
           onClose={() => setStrategyPickerOpen(false)}
         />
       )}
+
+      <PaperOrderPanel
+        open={paperOpen}
+        initialSide={paperSide}
+        symbol={symbol}
+        market={market}
+        inLiveAllowed={inLiveAllowed}
+        signedIn={role !== "anonymous"}
+        marketScope={paperScope}
+        onScopeChange={setPaperScope}
+        onOrderPlaced={() => setPaperRefreshTick((v) => v + 1)}
+        onClose={() => setPaperOpen(false)}
+      />
     </div>
   );
 }

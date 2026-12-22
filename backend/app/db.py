@@ -84,13 +84,27 @@ def _enable_postgres_rls() -> None:
     if engine.dialect.name != "postgresql":
         return
     with engine.begin() as conn:
-        for table_name in ("feature_flags", "audit_logs", "drawings", "alerts_log", "backtest_jobs", "backtest_results"):
+        for table_name in (
+            "feature_flags",
+            "audit_logs",
+            "drawings",
+            "alerts_log",
+            "backtest_jobs",
+            "backtest_results",
+            "ipo_records",
+            "paper_wallets",
+            "paper_wallet_archives",
+            "paper_orders",
+            "paper_positions",
+            "paper_trades",
+            "paper_journal_entries",
+        ):
             conn.execute(text(f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY"))
 
 
 def init_db() -> None:
     from app.core.security import hash_password
-    from app.models import llm_usage, terminal, user, voiceprint, watchlist  # noqa: F401
+    from app.models import ipo, llm_usage, paper, terminal, user, voiceprint, watchlist  # noqa: F401
     from app.terminal.core.flags import seed_feature_flags
 
     Base.metadata.create_all(bind=engine)
