@@ -88,6 +88,7 @@ export function VoiceOrb() {
   const voiceOutputLangRef = useRef<AppLanguage>("en");
   const replyTextRef = useRef<string>("");
   const speechEpochRef = useRef<number>(0);
+  const greetedThisSessionRef = useRef<boolean>(false);
 
   const speechLang = VOICE_LOCALE_MAP[voiceOutputLang] || "en-IN";
 
@@ -656,7 +657,27 @@ export function VoiceOrb() {
     const greetCaption = `${greetHi} · ${greetEn}`;
     const greetLang = speechLang.startsWith("hi") ? "hi" : "en";
 
+    const hasGreetedThisVisit = () => {
+      if (greetedThisSessionRef.current) return true;
+      try {
+        return window.sessionStorage.getItem("narad_voice_greeted_session") === "1";
+      } catch {
+        return false;
+      }
+    };
+
+    const markGreetedThisVisit = () => {
+      greetedThisSessionRef.current = true;
+      try {
+        window.sessionStorage.setItem("narad_voice_greeted_session", "1");
+      } catch {
+        // fallback stays in greetedThisSessionRef for this tab lifetime
+      }
+    };
+
     const speakBilingualGreeting = async (myEpoch: number) => {
+      if (hasGreetedThisVisit()) return true;
+      markGreetedThisVisit();
       setCaption(greetCaption);
       setState("speaking");
       await speakText(greetHi, "hi", "female");
@@ -668,7 +689,9 @@ export function VoiceOrb() {
 
     if (!SpeechRec) {
       const myEpoch = ++speechEpochRef.current;
-      setReply(greetCaption);
+      if (!hasGreetedThisVisit()) {
+        setReply(greetCaption);
+      }
       const ok = await speakBilingualGreeting(myEpoch);
       if (!ok) return;
       await handleCommandFlow("", true);
@@ -689,12 +712,14 @@ export function VoiceOrb() {
     latestWakeTextRef.current = "";
     conversationActiveRef.current = true;
 
-    // Speak automatic bilingual greeting (Hindi + English) on click before listening
+    // Speak automatic bilingual greeting ONLY once per visit session (persists across scrolling, page navigation, and closing/reopening mic)
     setReply("");
     setCandidates([]);
-    const ok = await speakBilingualGreeting(myEpoch);
-    if (!ok || !conversationActiveRef.current) {
-      return;
+    if (!hasGreetedThisVisit()) {
+      const ok = await speakBilingualGreeting(myEpoch);
+      if (!ok || !conversationActiveRef.current) {
+        return;
+      }
     }
 
     const rec = new SpeechRec();
