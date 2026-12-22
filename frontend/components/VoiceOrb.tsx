@@ -88,7 +88,6 @@ export function VoiceOrb() {
   const voiceOutputLangRef = useRef<AppLanguage>("en");
   const replyTextRef = useRef<string>("");
   const speechEpochRef = useRef<number>(0);
-  const greetingLangToggleRef = useRef<"hi" | "en">("hi");
 
   const speechLang = VOICE_LOCALE_MAP[voiceOutputLang] || "en-IN";
 
@@ -652,32 +651,26 @@ export function VoiceOrb() {
   const startWakeListening = useCallback(async () => {
     const SpeechRec = getSpeechRecognitionCtor();
 
-    // Alternate greeting language on each click: once Hindi, once English
-    let greetLang: "hi" | "en" = greetingLangToggleRef.current;
-    try {
-      const savedNext = window.localStorage.getItem("narad_voice_greet_next");
-      if (savedNext === "hi" || savedNext === "en") {
-        greetLang = savedNext;
-      }
-      const nextAfter = greetLang === "hi" ? "en" : "hi";
-      greetingLangToggleRef.current = nextAfter;
-      window.localStorage.setItem("narad_voice_greet_next", nextAfter);
-    } catch {
-      greetingLangToggleRef.current = greetLang === "hi" ? "en" : "hi";
-    }
+    const greetHi = "नमस्कार, बताइए आपको किस शेयर के बारे में जानकारी चाहिए?";
+    const greetEn = "Hello, please tell me which share you would like information about?";
+    const greetCaption = `${greetHi} · ${greetEn}`;
+    const greetLang = speechLang.startsWith("hi") ? "hi" : "en";
 
-    const greetText =
-      greetLang === "hi"
-        ? "यस सर, मैं आपकी क्या सहायता कर सकता हूँ?"
-        : "Yes sir, how can I help you?";
+    const speakBilingualGreeting = async (myEpoch: number) => {
+      setCaption(greetCaption);
+      setState("speaking");
+      await speakText(greetHi, "hi", "female");
+      if (speechEpochRef.current !== myEpoch || document.hidden) return false;
+      await speakText(greetEn, "en", "female");
+      if (speechEpochRef.current !== myEpoch || document.hidden) return false;
+      return true;
+    };
 
     if (!SpeechRec) {
       const myEpoch = ++speechEpochRef.current;
-      setState("speaking");
-      setCaption(greetText);
-      setReply(greetText);
-      await speakText(greetText, greetLang, "male");
-      if (speechEpochRef.current !== myEpoch || document.hidden) return;
+      setReply(greetCaption);
+      const ok = await speakBilingualGreeting(myEpoch);
+      if (!ok) return;
       await handleCommandFlow("", true);
       return;
     }
@@ -696,20 +689,18 @@ export function VoiceOrb() {
     latestWakeTextRef.current = "";
     conversationActiveRef.current = true;
 
-    // Speak automatic greeting on click before listening
+    // Speak automatic bilingual greeting (Hindi + English) on click before listening
     setReply("");
     setCandidates([]);
-    setCaption(greetText);
-    setState("speaking");
-    await speakText(greetText, greetLang, "male");
-    if (speechEpochRef.current !== myEpoch || !conversationActiveRef.current || document.hidden) {
+    const ok = await speakBilingualGreeting(myEpoch);
+    if (!ok || !conversationActiveRef.current) {
       return;
     }
 
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = greetLang === "hi" ? "hi-IN" : speechLang;
+    rec.lang = speechLang;
 
     const finalizeWakeCapture = () => {
       if (wakeTriggeredRef.current) return;
