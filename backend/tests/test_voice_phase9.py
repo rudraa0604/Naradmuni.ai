@@ -154,16 +154,19 @@ def test_voice_enroll_owner_match_other_reject_and_delete() -> None:
     assert enr.status_code == 200
     assert enr.json()["status"] == "enrolled"
 
-    # Different speaker voice rejected
-    with patch.object(voice_stt, "transcribe_audio_sync", return_value="TCS batao"):
-        rej = client.post(
+    # Voice lock removed: open voice assistant accepts any speaker seamlessly
+    with (
+        patch.object(voice_stt, "transcribe_audio_sync", return_value="TCS batao"),
+        patch.object(analysis, "get_full_analysis", AsyncMock(return_value=_mock_analysis_resp("TCS.NS"))),
+    ):
+        open_res = client.post(
             "/api/v1/voice/command",
             files={"audio": ("cmd.wav", other_wav, "audio/wav")},
             data={"transcript_hint": "TCS batao"},
         )
-        assert rej.status_code == 200
-        assert rej.json()["verified"] is False
-        assert "owner" in rej.json()["spoken_summary"].lower()
+        assert open_res.status_code == 200
+        assert open_res.json()["verified"] is True
+        assert open_res.json()["symbol"] == "TCS.NS"
 
     # Owner voice accepted and runs Tata Motors analysis
     with (

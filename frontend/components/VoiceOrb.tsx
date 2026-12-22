@@ -88,6 +88,7 @@ export function VoiceOrb() {
   const voiceOutputLangRef = useRef<AppLanguage>("en");
   const replyTextRef = useRef<string>("");
   const speechEpochRef = useRef<number>(0);
+  const greetingLangToggleRef = useRef<"hi" | "en">("hi");
 
   const speechLang = VOICE_LOCALE_MAP[voiceOutputLang] || "en-IN";
 
@@ -651,7 +652,32 @@ export function VoiceOrb() {
   const startWakeListening = useCallback(async () => {
     const SpeechRec = getSpeechRecognitionCtor();
 
+    // Alternate greeting language on each click: once Hindi, once English
+    let greetLang: "hi" | "en" = greetingLangToggleRef.current;
+    try {
+      const savedNext = window.localStorage.getItem("narad_voice_greet_next");
+      if (savedNext === "hi" || savedNext === "en") {
+        greetLang = savedNext;
+      }
+      const nextAfter = greetLang === "hi" ? "en" : "hi";
+      greetingLangToggleRef.current = nextAfter;
+      window.localStorage.setItem("narad_voice_greet_next", nextAfter);
+    } catch {
+      greetingLangToggleRef.current = greetLang === "hi" ? "en" : "hi";
+    }
+
+    const greetText =
+      greetLang === "hi"
+        ? "यस सर, मैं आपकी क्या सहायता कर सकता हूँ?"
+        : "Yes sir, how can I help you?";
+
     if (!SpeechRec) {
+      const myEpoch = ++speechEpochRef.current;
+      setState("speaking");
+      setCaption(greetText);
+      setReply(greetText);
+      await speakText(greetText, greetLang, "male");
+      if (speechEpochRef.current !== myEpoch || document.hidden) return;
       await handleCommandFlow("", true);
       return;
     }
@@ -664,26 +690,64 @@ export function VoiceOrb() {
       return;
     }
 
+    const myEpoch = ++speechEpochRef.current;
     clearWakeTimer();
     wakeTriggeredRef.current = false;
     latestWakeTextRef.current = "";
+    conversationActiveRef.current = true;
+
+    // Speak automatic greeting on click before listening
+    setReply("");
+    setCandidates([]);
+    setCaption(greetText);
+    setState("speaking");
+    await speakText(greetText, greetLang, "male");
+    if (speechEpochRef.current !== myEpoch || !conversationActiveRef.current || document.hidden) {
+      return;
+    }
 
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = speechLang;
+    rec.lang = greetLang === "hi" ? "hi-IN" : speechLang;
 
     const finalizeWakeCapture = () => {
       if (wakeTriggeredRef.current) return;
       wakeTriggeredRef.current = true;
       clearWakeTimer();
-      const inlineCmd = extractInlineCommandAfterWake(latestWakeTextRef.current);
+      const spoken = latestWakeTextRef.current.trim();
       try {
         rec.stop();
       } catch {
         // ignore
       }
-      void handleCommandFlow(inlineCmd, Boolean(inlineCmd));
+      if (!spoken) {
+        wakeTriggeredRef.current = false;
+        return;
+      }
+      if (isStopVoicePhrase(spoken)) {
+        conversationActiveRef.current = false;
+        setReply("Okay, bye!");
+        setState("speaking");
+        void speakText("Okay, bye!", "en", "female").finally(() => stopListening());
+        return;
+      }
+      if (matchesWakePhrase(spoken)) {
+        const inlineCmd = extractInlineCommandAfterWake(spoken);
+        // If user only said "Hello Narad", reply "Yes sir" and record command; otherwise run command directly
+        void handleCommandFlow(inlineCmd, Boolean(inlineCmd));
+        return;
+      }
+      // User spoke a command directly WITHOUT "Hello Narad" — acknowledge briefly with "Yes sir" and run it
+      const ackEpoch = ++speechEpochRef.current;
+      const ackText = greetLang === "hi" ? "यस सर" : "Yes sir";
+      setCaption(`"${spoken}" — ${ackText}`);
+      setState("speaking");
+      void speakText(ackText, greetLang, "male").finally(() => {
+        if (speechEpochRef.current === ackEpoch && conversationActiveRef.current && !document.hidden) {
+          void handleCommandFlow(spoken, true);
+        }
+      });
     };
 
     rec.onresult = (event: SpeechRecognitionEventLike) => {
@@ -698,31 +762,41 @@ export function VoiceOrb() {
       fullTranscript = fullTranscript.trim();
       if (!fullTranscript) return;
 
+      latestWakeTextRef.current = fullTranscript;
+      setCaption(`Sun raha hoon: "${fullTranscript}"`);
+      clearWakeTimer();
+
+      if (isStopVoicePhrase(fullTranscript)) {
+        finalizeWakeCapture();
+        return;
+      }
+
       if (matchesWakePhrase(fullTranscript)) {
-        latestWakeTextRef.current = fullTranscript;
-        setCaption(`Heard: "${fullTranscript}"`);
-        clearWakeTimer();
-        // Wait briefly (~550ms) so single-breath sentences like
-        // "Hello Narad, मुझे बैंक ऑफ इंडिया के बारे में बताओ" are NOT cut off mid-sentence
         const inlineSoFar = extractInlineCommandAfterWake(fullTranscript);
         if (lastIsFinal && inlineSoFar) {
           finalizeWakeCapture();
         } else {
           wakeTimerRef.current = setTimeout(finalizeWakeCapture, inlineSoFar ? 450 : 650);
         }
+        return;
       }
+
+      // Direct speech without wake phrase — wait briefly for sentence completion then reply "Yes sir" & run
+      wakeTimerRef.current = setTimeout(finalizeWakeCapture, lastIsFinal ? 650 : 1200);
     };
 
     rec.onerror = () => {
       clearWakeTimer();
+      conversationActiveRef.current = false;
       setState("off");
     };
 
     rec.onend = () => {
-      if (stateRef.current === "listening" && !wakeTriggeredRef.current) {
+      if (stateRef.current === "listening" && !wakeTriggeredRef.current && conversationActiveRef.current) {
         try {
           rec.start();
         } catch {
+          conversationActiveRef.current = false;
           setState("off");
         }
       }
@@ -731,14 +805,12 @@ export function VoiceOrb() {
     recognitionRef.current = rec;
     setState("listening");
     setCaption(
-      speechLang === "hi-IN"
-        ? 'Boliye "हेलो नारद, बैंक ऑफ इंडिया के बारे में बताओ"...'
-        : 'Say "Hello Narad, Bank of India ke baare mein batao"...'
+      greetLang === "hi"
+        ? 'Boliye "हेलो नारद" ya seedhe share ka naam poochhein...'
+        : 'Say "Hello Narad" or ask directly about any share...'
     );
-    setReply("");
-    setCandidates([]);
     rec.start();
-  }, [clearWakeTimer, handleCommandFlow, speechLang]);
+  }, [clearWakeTimer, handleCommandFlow, speechLang, stopListening]);
 
   const toggleVoice = useCallback(() => {
     if (stateRef.current !== "off") {
