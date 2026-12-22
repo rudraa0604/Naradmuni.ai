@@ -267,7 +267,7 @@ def test_simple_mode_ask_compare_and_morning_brief() -> None:
         patch.object(market_data, "_download_daily_window_sync", return_value=(df, "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_fetch_info_sync", return_value=(info, "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_fetch_nse_price_sync", return_value=220.0),
-        patch.object(fundamentals, "_compute_roce_sync", return_value=22.0),
+        patch.object(fundamentals, "_fetch_statement_fallbacks_sync", return_value={"roce": 22.0}),
         patch.object(news, "_fetch_rss_entries", AsyncMock(return_value=[])),
     ):
         analysis._analysis_cache.clear()

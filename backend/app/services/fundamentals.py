@@ -14,7 +14,7 @@ from app.services import market_data
 from app.services.symbols import get_symbol_entry
 
 _roce_lock = threading.RLock()
-_roce_cache: TTLCache[str, float | None] = TTLCache(maxsize=400, ttl=1800)
+_stmt_cache: TTLCache[str, dict[str, float | bool | None]] = TTLCache(maxsize=400, ttl=1800)
 
 # Approximate sector P/E medians for Indian equities (used when comparing valuation)
 SECTOR_PE_MEDIANS: dict[str, float] = {
@@ -65,56 +65,128 @@ def _get_sector_pe(sector: str | None) -> float:
     return 25.0
 
 
-def _compute_roce_sync(fetch_sym: str) -> float | None:
-    """Try computing ROCE = EBIT / (Total Assets - Current Liabilities) with cache & 2.5s timeout."""
-    with _roce_lock:
-        if fetch_sym in _roce_cache:
-            return _roce_cache[fetch_sym]
+def _is_index_symbol(fetch_sym: str) -> bool:
+    return fetch_sym.startswith("^") or fetch_sym in market_data.INDEX_FRIENDLY_NAMES
 
-    def _query() -> float | None:
-        try:
-            ticker = yf.Ticker(fetch_sym)
-            fin = ticker.financials
-            bs = ticker.balance_sheet
-            if fin is None or fin.empty or bs is None or bs.empty:
-                return None
-            ebit = None
-            for row_name in ("EBIT", "Operating Income"):
-                if row_name in fin.index:
-                    ebit = _clean_float(fin.loc[row_name].iloc[0], 4)
-                    if ebit is not None:
-                        break
-            total_assets = None
-            for row_name in ("Total Assets",):
-                if row_name in bs.index:
-                    total_assets = _clean_float(bs.loc[row_name].iloc[0], 4)
-                    break
-            curr_liab = None
-            for row_name in ("Current Liabilities", "Total Current Liabilities"):
-                if row_name in bs.index:
-                    curr_liab = _clean_float(bs.loc[row_name].iloc[0], 4)
-                    break
-            if ebit is not None and total_assets is not None and curr_liab is not None:
-                cap_employed = total_assets - curr_liab
-                if cap_employed > 0:
-                    return round((ebit / cap_employed) * 100.0, 2)
-        except Exception:
-            return None
+
+def _row_latest(df: Any, names: tuple[str, ...]) -> float | None:
+    if df is None or getattr(df, "empty", True):
         return None
+    for row_name in names:
+        if row_name in df.index:
+            s = df.loc[row_name].dropna()
+            if not s.empty:
+                val = _clean_float(s.iloc[0], 4)
+                if val is not None:
+                    return val
+    return None
 
-    val: float | None = None
+
+def _row_yoy_growth_pct(df: Any, names: tuple[str, ...]) -> float | None:
+    if df is None or getattr(df, "empty", True):
+        return None
+    for row_name in names:
+        if row_name in df.index:
+            s = df.loc[row_name].dropna()
+            if len(s) >= 2:
+                curr = _clean_float(s.iloc[0], 4)
+                prev = _clean_float(s.iloc[1], 4)
+                if curr is not None and prev is not None and prev > 0:
+                    return round(((curr - prev) / prev) * 100.0, 2)
+    return None
+
+
+def _fetch_statement_fallbacks_sync(fetch_sym: str) -> dict[str, float | bool | None]:
+    """Fetch financial statement metrics (ROCE + real fallbacks for P/E, P/B, ROE, D/E, Margin, Growth).
+
+    - Skips indices (^NSEI, ^NSEBANK, ^BSESN, etc.) which have no financial statements.
+    - Uses 7.0s timeout so parallel Yahoo calls don't drop ROCE.
+    - Never poison-caches failures/timeouts.
+    """
+    if _is_index_symbol(fetch_sym):
+        return {"is_index": True}
+
+    with _roce_lock:
+        if fetch_sym in _stmt_cache:
+            return dict(_stmt_cache[fetch_sym])
+
+    def _query() -> dict[str, float | bool | None] | None:
+        ticker = yf.Ticker(fetch_sym)
+        fin = ticker.financials
+        bs = ticker.balance_sheet
+        if (fin is None or fin.empty) and (bs is None or bs.empty):
+            return None
+
+        ebit = _row_latest(fin, ("EBIT", "Operating Income"))
+        net_income = _row_latest(fin, ("Net Income", "Net Income Common Stockholders"))
+        revenue = _row_latest(fin, ("Total Revenue", "Operating Revenue"))
+        basic_eps = _row_latest(fin, ("Basic EPS", "Diluted EPS"))
+
+        total_assets = _row_latest(bs, ("Total Assets",))
+        curr_liab = _row_latest(bs, ("Current Liabilities", "Total Current Liabilities"))
+        total_debt = _row_latest(bs, ("Total Debt",))
+        equity = _row_latest(bs, ("Stockholders Equity", "Total Equity Gross Minority Interest"))
+        shares = _row_latest(bs, ("Ordinary Shares Number", "Share Issued"))
+
+        # ROCE = EBIT / (Total Assets - Current Liabilities) for non-financial firms.
+        # Banks/NBFCs omit Current Liabilities and record deposit interest inside Interest Expense.
+        roce: float | None = None
+        roce_bank_na = False
+        if ebit is not None and total_assets is not None and curr_liab is not None:
+            cap_employed = total_assets - curr_liab
+            if cap_employed > 0:
+                roce = round((ebit / cap_employed) * 100.0, 2)
+        elif ebit is None and curr_liab is None and total_assets is not None:
+            roce_bank_na = True
+
+        roe_fb: float | None = None
+        if net_income is not None and equity is not None and equity > 0:
+            roe_fb = round((net_income / equity) * 100.0, 2)
+
+        de_fb: float | None = None
+        if total_debt is not None and equity is not None and equity > 0:
+            de_fb = round(total_debt / equity, 2)
+
+        margin_fb: float | None = None
+        if net_income is not None and revenue is not None and revenue > 0:
+            margin_fb = round((net_income / revenue) * 100.0, 2)
+
+        eps_fb: float | None = basic_eps
+        if eps_fb is None and net_income is not None and shares is not None and shares > 0:
+            eps_fb = net_income / shares
+
+        bvps_fb: float | None = None
+        if equity is not None and shares is not None and shares > 0:
+            bvps_fb = equity / shares
+
+        return {
+            "ok": True,
+            "roce": roce,
+            "roce_bank_na": roce_bank_na,
+            "roe_fb": roe_fb,
+            "de_fb": de_fb,
+            "margin_fb": margin_fb,
+            "rev_growth_fb": _row_yoy_growth_pct(fin, ("Total Revenue", "Operating Revenue")),
+            "profit_growth_fb": _row_yoy_growth_pct(fin, ("Net Income", "Net Income Common Stockholders")),
+            "eps_fb": eps_fb,
+            "bvps_fb": bvps_fb,
+        }
+
+    data: dict[str, float | bool | None] | None = None
     pool = ThreadPoolExecutor(max_workers=1)
     fut = pool.submit(_query)
     try:
-        val = fut.result(timeout=2.5)
+        data = fut.result(timeout=7.0)
     except (FuturesTimeout, Exception):
-        val = None
+        data = None
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
-    with _roce_lock:
-        _roce_cache[fetch_sym] = val
-    return val
+    if data is not None:
+        with _roce_lock:
+            _stmt_cache[fetch_sym] = dict(data)
+        return data
+    return {}
 
 
 def _rate_pe(pe: float | None, sector_pe: float) -> tuple[RatingType, str]:
@@ -152,9 +224,11 @@ def _rate_roe(roe: float | None) -> tuple[RatingType, str]:
     return "weak", f"ROE of {roe}% indicates modest capital efficiency."
 
 
-def _rate_roce(roce: float | None) -> tuple[RatingType, str]:
+def _rate_roce(roce: float | None, *, bank_na: bool = False) -> tuple[RatingType, str]:
     # Thresholds: ROCE >= 15% good, >= 10% okay, < 10% weak
     if roce is None:
+        if bank_na:
+            return "not available", "Not typically applicable to banks/NBFCs — check ROE & Net Margin instead."
         return "not available", "ROCE is not available."
     if roce >= 15.0:
         return "good", f"ROCE of {roce}% shows healthy returns on total capital."
@@ -221,14 +295,20 @@ def _rate_promoter(promoter: float | None) -> tuple[RatingType, str]:
 async def get_fundamentals(symbol: str) -> FundamentalsResponse:
     fetch_sym = market_data.resolve_fetch_symbol(symbol)
     entry = get_symbol_entry(fetch_sym)
-    (info, as_of), roce = await asyncio.gather(
+    (info, as_of), stmts = await asyncio.gather(
         market_data.get_info(fetch_sym),
-        asyncio.to_thread(_compute_roce_sync, fetch_sym),
+        asyncio.to_thread(_fetch_statement_fallbacks_sync, fetch_sym),
     )
 
     sector = (entry.sector if entry else None) or info.get("sector")
     sector_pe = _get_sector_pe(sector)
+    roce_raw = stmts.get("roce")
+    roce = float(roce_raw) if isinstance(roce_raw, (int, float)) else None
+    roce_bank_na = bool(stmts.get("roce_bank_na")) or (
+        roce is None and sector is not None and any(k in sector.lower() for k in ("bank", "financial services"))
+    )
 
+    price = _clean_float(info.get("currentPrice") or info.get("regularMarketPrice"), 4)
     pe = _clean_float(info.get("trailingPE") or info.get("forwardPE"))
     pb = _clean_float(info.get("priceToBook"))
     roe = _pct_from_decimal(info.get("returnOnEquity"))
@@ -238,6 +318,34 @@ async def get_fundamentals(symbol: str) -> FundamentalsResponse:
     margin = _pct_from_decimal(info.get("profitMargins"))
     rev_growth = _pct_from_decimal(info.get("revenueGrowth"))
     profit_growth = _pct_from_decimal(info.get("earningsGrowth") or info.get("earningsQuarterlyGrowth"))
+
+    # If Yahoo .info lacked price/ratios (common on cloud/Render throttling), compute honest fallbacks from statements + latest close
+    if (pe is None or pb is None) and price is None and not _is_index_symbol(fetch_sym):
+        try:
+            df, _ = await market_data.fetch_daily_df(fetch_sym, yf_period="1mo")
+            if df is not None and not df.empty:
+                price = _clean_float(df["Close"].iloc[-1], 4)
+        except Exception:
+            pass
+
+    eps_fb = stmts.get("eps_fb")
+    if pe is None and price is not None and isinstance(eps_fb, (int, float)) and eps_fb != 0:
+        pe = _clean_float(price / float(eps_fb))
+
+    bvps_fb = stmts.get("bvps_fb")
+    if pb is None and price is not None and isinstance(bvps_fb, (int, float)) and bvps_fb > 0:
+        pb = _clean_float(price / float(bvps_fb))
+
+    if roe is None and isinstance(stmts.get("roe_fb"), (int, float)):
+        roe = _clean_float(stmts.get("roe_fb"))
+    if de is None and isinstance(stmts.get("de_fb"), (int, float)):
+        de = _clean_float(stmts.get("de_fb"))
+    if margin is None and isinstance(stmts.get("margin_fb"), (int, float)):
+        margin = _clean_float(stmts.get("margin_fb"))
+    if rev_growth is None and isinstance(stmts.get("rev_growth_fb"), (int, float)):
+        rev_growth = _clean_float(stmts.get("rev_growth_fb"))
+    if profit_growth is None and isinstance(stmts.get("profit_growth_fb"), (int, float)):
+        profit_growth = _clean_float(stmts.get("profit_growth_fb"))
 
     div_yield = _pct_from_decimal(info.get("trailingAnnualDividendYield"))
     if div_yield is None:
@@ -251,7 +359,7 @@ async def get_fundamentals(symbol: str) -> FundamentalsResponse:
         ("pe_ratio", "P/E Ratio", pe, "x", _rate_pe(pe, sector_pe)),
         ("pb_ratio", "P/B Ratio", pb, "x", _rate_pb(pb)),
         ("roe_pct", "ROE", roe, "%", _rate_roe(roe)),
-        ("roce_pct", "ROCE", roce, "%", _rate_roce(roce)),
+        ("roce_pct", "ROCE", roce, "%", _rate_roce(roce, bank_na=roce_bank_na)),
         ("debt_to_equity", "Debt / Equity", de, "x", _rate_de(de)),
         ("profit_margin_pct", "Net Margin", margin, "%", _rate_margin(margin)),
         ("revenue_growth_pct", "Revenue Growth", rev_growth, "%", _rate_growth(rev_growth, "Revenue growth")),

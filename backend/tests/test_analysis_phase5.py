@@ -59,7 +59,7 @@ def test_full_analysis_contract_and_guardrail() -> None:
         patch.object(market_data, "_download_history_sync", return_value=(df.tail(252), "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_download_daily_window_sync", return_value=(df, "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_fetch_info_sync", return_value=(mock_info, "2026-12-17T12:00:00+05:30")),
-        patch.object(fundamentals, "_compute_roce_sync", return_value=24.0),
+        patch.object(fundamentals, "_fetch_statement_fallbacks_sync", return_value={"roce": 24.0}),
         patch.object(news, "_fetch_rss_entries", AsyncMock(return_value=rss_entries)),
     ):
         analysis._analysis_cache.clear()
@@ -96,7 +96,7 @@ def test_low_data_coverage_returns_not_enough_data() -> None:
         patch.object(market_data, "_download_history_sync", return_value=(short_df, "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_download_daily_window_sync", return_value=(short_df, "2026-12-17T12:00:00+05:30")),
         patch.object(market_data, "_fetch_info_sync", return_value=({}, "2026-12-17T12:00:00+05:30")),
-        patch.object(fundamentals, "_compute_roce_sync", return_value=None),
+        patch.object(fundamentals, "_fetch_statement_fallbacks_sync", return_value={}),
         patch.object(news, "_fetch_rss_entries", AsyncMock(return_value=[])),
     ):
         analysis._analysis_cache.clear()

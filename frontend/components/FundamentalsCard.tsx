@@ -29,6 +29,12 @@ export function FundamentalsCard({ fundamentals }: FundamentalsCardProps) {
         <span className="text-xs text-[#475569]">As of {formatAsOf(fundamentals.as_of)}</span>
       </div>
 
+      {!fundamentals.data_available && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800">
+          Company valuation ratios (P/E, ROE, ROCE) are not available for market indices or when the free data provider temporarily throttles responses. Try refreshing shortly or search an individual NSE/BSE stock.
+        </div>
+      )}
+
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {fundamentals.metrics.map((m) => (
           <div key={m.key} className="rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] p-3.5">

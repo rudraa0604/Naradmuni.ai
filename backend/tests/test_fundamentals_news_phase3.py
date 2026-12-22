@@ -20,7 +20,7 @@ def test_fundamentals_handles_missing_fields_as_null() -> None:
     }
     with (
         patch.object(market_data, "_fetch_info_sync", return_value=(mock_info, "2026-12-17T12:00:00+05:30")),
-        patch.object(fundamentals, "_compute_roce_sync", return_value=None),
+        patch.object(fundamentals, "_fetch_statement_fallbacks_sync", return_value={"roce": None}),
     ):
         resp = client.get("/api/v1/stocks/TCS.NS/fundamentals")
         assert resp.status_code == 200
