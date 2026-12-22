@@ -91,9 +91,9 @@ def validate_quote_freshness(quote: PaperQuote, market_scope: str) -> None:
                 f"Rejected: IN_LIVE paper orders cannot fill from '{quote.source}'. Use Upstox, Angel One, or Fyers.",
                 status_code=400,
             )
-    if market_scope == "CRYPTO_LIVE" and quote.source != "binance":
+    if market_scope == "CRYPTO_LIVE" and quote.source not in ("binance", "bybit", "okx"):
         raise PaperTradingError(
-            f"Rejected: CRYPTO_LIVE paper orders require Binance live data, got '{quote.source}'.",
+            f"Rejected: CRYPTO_LIVE paper orders require live exchange data (Binance/Bybit/OKX), got '{quote.source}'.",
             status_code=400,
         )
     if market_scope == "IN_REPLAY":
@@ -191,6 +191,21 @@ def _execute_fill_in_tx(
         pos.realized_pnl = (Decimal(str(pos.realized_pnl)) + realized).quantize(Q4, rounding=ROUND_HALF_UP)
         if pos.qty == Decimal("0"):
             pos.avg_price = Decimal("0")
+            # TradingView behavior: flattening a position auto-cancels leftover pending exit (TP/SL) orders for that symbol
+            leftover = (
+                db.query(PaperOrder)
+                .filter(
+                    PaperOrder.wallet_id == wallet.id,
+                    PaperOrder.symbol == order.symbol,
+                    PaperOrder.side == "SELL",
+                    PaperOrder.id != order.id,
+                    PaperOrder.status == "PENDING",
+                )
+                .all()
+            )
+            for lo_ord in leftover:
+                lo_ord.status = "CANCELLED"
+                lo_ord.reject_reason = f"Cancelled: position closed (order #{order.id})."
         net_val = proceeds
 
     order.status = "FILLED"

@@ -54,6 +54,7 @@ export function PaperOrderPanel({
   const [limitPrice, setLimitPrice] = useState("");
   const [triggerPrice, setTriggerPrice] = useState("");
   const [targetPrice, setTargetPrice] = useState("");
+  const [stopLossPrice, setStopLossPrice] = useState("");
   const [instrumentType, setInstrumentType] = useState<"EQ" | "OPT">("EQ");
   const [optionType, setOptionType] = useState<"CE" | "PE">("CE");
   const [strike, setStrike] = useState("");
@@ -139,7 +140,8 @@ export function PaperOrderPanel({
     setSubmitting(true);
     setFeedback(null);
     const idemp = `pt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const ocoGroup = targetPrice ? `oco-${Date.now()}` : null;
+    const hasBracket = side === "BUY" && (Boolean(targetPrice) || Boolean(stopLossPrice));
+    const ocoGroup = hasBracket ? `oco-${Date.now()}` : null;
     try {
       const body: Record<string, unknown> = {
         market_scope: marketScope,
@@ -175,30 +177,65 @@ export function PaperOrderPanel({
         return;
       }
 
-      // Optional paired OCO Target exit order
-      if (targetPrice && side === "BUY" && d.status === "FILLED") {
-        await fetch(`${API_BASE}/terminal/paper/orders`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            market_scope: marketScope,
-            idempotency_key: `${idemp}-tgt`,
-            symbol,
-            side: "SELL",
-            order_type: "LIMIT",
-            qty: Number(qty),
-            limit_price: Number(targetPrice),
-            oco_group_id: ocoGroup,
-            instrument_type: body.instrument_type,
-          }),
-        }).catch(() => {});
+      // Optional TradingView-style OCO Bracket Legs (Take Profit + Stop Loss)
+      const bracketNotes: string[] = [];
+      const bracketWarnings: string[] = [];
+      if (side === "BUY" && d.status === "FILLED" && ocoGroup) {
+        if (targetPrice && Number(targetPrice) > 0) {
+          const tr = await fetch(`${API_BASE}/terminal/paper/orders`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              market_scope: marketScope,
+              idempotency_key: `${idemp}-tp`,
+              symbol,
+              side: "SELL",
+              order_type: "LIMIT",
+              qty: Number(qty),
+              limit_price: Number(targetPrice),
+              oco_group_id: ocoGroup,
+              instrument_type: body.instrument_type,
+            }),
+          }).catch(() => null);
+          if (tr && tr.ok) bracketNotes.push(`TP @ ${targetPrice}`);
+          else bracketWarnings.push("TP leg failed");
+        }
+        if (stopLossPrice && Number(stopLossPrice) > 0) {
+          const sr = await fetch(`${API_BASE}/terminal/paper/orders`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              market_scope: marketScope,
+              idempotency_key: `${idemp}-sl`,
+              symbol,
+              side: "SELL",
+              order_type: "SL_M",
+              qty: Number(qty),
+              trigger_price: Number(stopLossPrice),
+              oco_group_id: ocoGroup,
+              instrument_type: body.instrument_type,
+            }),
+          }).catch(() => null);
+          if (sr && sr.ok) bracketNotes.push(`SL @ ${stopLossPrice}`);
+          else bracketWarnings.push("SL leg failed");
+        }
       }
+
+      const extra = [
+        bracketNotes.length ? `Bracket: ${bracketNotes.join(" · ")}` : "",
+        bracketWarnings.length ? `(${bracketWarnings.join(", ")})` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
 
       setFeedback({
         ok: true,
-        msg: `Virtual ${d.side} ${d.status}: ${d.qty} ${d.symbol}${d.filled_price ? ` @ ${d.filled_price}` : ""}`,
+        msg: `Virtual ${d.side} ${d.status}: ${d.qty} ${d.symbol}${d.filled_price ? ` @ ${d.filled_price}` : ""}${extra ? ` · ${extra}` : ""}`,
       });
+      setTargetPrice("");
+      setStopLossPrice("");
       onOrderPlaced();
     } catch {
       setFeedback({ ok: false, msg: "Network error while submitting virtual order." });
@@ -272,20 +309,22 @@ export function PaperOrderPanel({
                 </div>
               </div>
 
-              {/* Market mode selector */}
+              {/* Market mode selector — prevents selecting incompatible market modes for current symbol */}
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-700 bg-[#131C2E] p-0.5 text-[10px] font-bold">
                 {(
                   [
-                    { id: "CRYPTO_LIVE", label: "Crypto LIVE" },
-                    { id: "IN_REPLAY", label: "IN 30d+ Replay" },
-                    { id: "IN_LIVE", label: inLiveAllowed ? "IN LIVE" : "IN LIVE (Owner)" },
+                    { id: "CRYPTO_LIVE", label: "Crypto LIVE", disabled: market !== "CRYPTO" },
+                    { id: "IN_REPLAY", label: "IN 30d+ Replay", disabled: market !== "IN" },
+                    { id: "IN_LIVE", label: inLiveAllowed ? "IN LIVE" : "IN LIVE (Owner)", disabled: market !== "IN" },
                   ] as const
                 ).map((m) => (
                   <button
                     key={m.id}
                     type="button"
+                    disabled={m.disabled}
                     onClick={() => onScopeChange(m.id)}
-                    className={`rounded-md px-1.5 py-1.5 transition ${
+                    title={m.disabled ? "Switch chart symbol to change market mode" : m.label}
+                    className={`rounded-md px-1.5 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-35 ${
                       marketScope === m.id ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"
                     }`}
                   >
@@ -459,17 +498,35 @@ export function PaperOrderPanel({
                 )}
 
                 {side === "BUY" && (
-                  <label className="block">
-                    <span className="text-[10px] text-slate-400">Optional Target (OCO Exit)</span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={targetPrice}
-                      onChange={(e) => setTargetPrice(e.target.value)}
-                      placeholder="Auto places LIMIT exit"
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
-                    />
-                  </label>
+                  <div className="rounded-lg border border-slate-800 bg-[#131C2E] p-2 space-y-2">
+                    <p className="text-[10px] font-semibold text-slate-300">
+                      Bracket Exit (Optional OCO)
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <label className="block">
+                        <span className="text-[9.5px] text-[#34D399]">Take Profit (TP)</span>
+                        <input
+                          type="number"
+                          step="any"
+                          value={targetPrice}
+                          onChange={(e) => setTargetPrice(e.target.value)}
+                          placeholder="Target"
+                          className="mt-0.5 w-full rounded-md border border-slate-700 bg-[#0B1220] px-2 py-1.5 text-white tabular-nums"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[9.5px] text-[#F87171]">Stop Loss (SL)</span>
+                        <input
+                          type="number"
+                          step="any"
+                          value={stopLossPrice}
+                          onChange={(e) => setStopLossPrice(e.target.value)}
+                          placeholder="Stop"
+                          className="mt-0.5 w-full rounded-md border border-slate-700 bg-[#0B1220] px-2 py-1.5 text-white tabular-nums"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 )}
 
                 {feedback && (

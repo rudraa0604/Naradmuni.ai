@@ -117,6 +117,16 @@ async def get_paper_quote(
 ) -> dict[str, Any]:
     sym = _check_sym(symbol)
     try:
+        if market_scope == "IN_REPLAY" and sym.endswith(("USDT", "USDC", "-USD")):
+            raise PaperTradingError(
+                f"'{sym}' is a crypto pair. Use Crypto LIVE mode.",
+                status_code=400,
+            )
+        if market_scope == "CRYPTO_LIVE" and sym.endswith((".NS", ".BO")):
+            raise PaperTradingError(
+                f"'{sym}' is an Indian share. Use IN 30d+ Replay (or Owner IN LIVE).",
+                status_code=400,
+            )
         enforce_market_access(user, market_scope)
         if market_scope == "CRYPTO_LIVE":
             q = await paper_router.crypto_adapter.get_live_quote(sym)
@@ -203,8 +213,18 @@ async def post_paper_order(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     verify_cookie_origin(request)
-    sym = _check_sym(body.symbol)
     try:
+        sym = _check_sym(body.symbol)
+        if body.market_scope == "IN_REPLAY" and sym.endswith(("USDT", "USDC", "-USD")):
+            raise PaperTradingError(
+                f"'{sym}' is a crypto pair. Switch mode to Crypto LIVE to place virtual orders.",
+                status_code=400,
+            )
+        if body.market_scope == "CRYPTO_LIVE" and sym.endswith((".NS", ".BO")):
+            raise PaperTradingError(
+                f"'{sym}' is an Indian share. Switch mode to IN 30d+ Replay (or Owner IN LIVE).",
+                status_code=400,
+            )
         enforce_market_access(user, body.market_scope)
         if body.market_scope == "CRYPTO_LIVE":
             quote = await paper_router.crypto_adapter.get_live_quote(sym)

@@ -1466,10 +1466,13 @@ export default function TerminalPage() {
                 marketScope={paperScope}
                 signedIn={role !== "anonymous"}
                 refreshToken={paperRefreshTick}
+                liveSymbol={market === "CRYPTO" ? normalizeBinancePair(symbol) : symbol.trim().toUpperCase()}
+                livePrice={liveCandle?.close ?? (candles.length > 0 ? candles[candles.length - 1].close : null)}
                 onWalletChange={(bal, curr) => {
                   setPaperBalance(bal);
                   setPaperCurrency(curr);
                 }}
+                onPositionChanged={() => setPaperRefreshTick((v) => v + 1)}
               />
             )}
             {bottomTab === "risk" && <RiskCalculatorTab />}

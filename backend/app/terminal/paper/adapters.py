@@ -288,70 +288,164 @@ class FyersMarketDataAdapter(MarketDataAdapter):
         return []
 
 
-class BinancePaperDataAdapter(MarketDataAdapter):
-    """Public Binance market data adapter for CRYPTO_LIVE paper trading (USDT wallet)."""
+class CryptoPaperDataAdapter(MarketDataAdapter):
+    """Multi-exchange public crypto adapter: Binance -> Bybit -> OKX (live Bid/Ask/Last, zero API key).
+
+    Protects against Binance HTTP 451 geo-blocks on US cloud servers (e.g. Render free tier).
+    NEVER falls back to yfinance, CoinGecko delayed cache, or invented prices.
+    """
 
     name = "binance"
-    BASE_URL = "https://api.binance.com/api/v3"
+    BINANCE_URL = "https://api.binance.com/api/v3"
+    BYBIT_URL = "https://api.bybit.com/v5/market"
+    OKX_URL = "https://www.okx.com/api/v5/market"
 
     def is_configured(self) -> bool:
         return True
 
     def token_status(self) -> dict[str, Any]:
-        return {"provider": self.name, "configured": True, "note": "Public Binance REST (no key required)."}
+        return {
+            "provider": "crypto_live",
+            "configured": True,
+            "note": "Public live crypto quotes with automatic failover: Binance -> Bybit -> OKX.",
+        }
+
+    def _to_okx_inst(self, pair: str) -> str:
+        base = pair[:-4] if pair.endswith("USDT") else pair
+        return f"{base}-USDT"
 
     async def get_live_quote(self, symbol: str) -> PaperQuote:
         sym = normalize_binance_symbol(symbol)
-        async with httpx.AsyncClient(timeout=6.0) as client:
-            r = await client.get(f"{self.BASE_URL}/ticker/price", params={"symbol": sym})
-        r.raise_for_status()
-        data = r.json()
-        px = data.get("price")
-        if px is None:
-            raise RuntimeError(f"Binance returned no price for {sym}.")
-        return PaperQuote(
-            symbol=sym,
-            price=Decimal(str(px)),
-            source=self.name,
-            data_state="LIVE",
-            as_of=datetime.now(timezone.utc),
-            currency="USDT",
-        )
+        errors: list[str] = []
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            # 1. Binance
+            try:
+                r = await client.get(f"{self.BINANCE_URL}/ticker/price", params={"symbol": sym})
+                if r.status_code == 200:
+                    px = r.json().get("price")
+                    if px is not None:
+                        return PaperQuote(
+                            symbol=sym,
+                            price=Decimal(str(px)),
+                            source="binance",
+                            data_state="LIVE",
+                            as_of=datetime.now(timezone.utc),
+                            currency="USDT",
+                        )
+                errors.append(f"binance HTTP {r.status_code}")
+            except Exception as exc:
+                errors.append(f"binance: {str(exc)[:80]}")
+
+            # 2. Bybit (returns live bid1/ask1/lastPrice — works in regions where Binance is geo-blocked)
+            try:
+                r = await client.get(f"{self.BYBIT_URL}/tickers", params={"category": "spot", "symbol": sym})
+                if r.status_code == 200:
+                    items = (r.json().get("result") or {}).get("list") or []
+                    if items and items[0].get("lastPrice"):
+                        return PaperQuote(
+                            symbol=sym,
+                            price=Decimal(str(items[0]["lastPrice"])),
+                            source="bybit",
+                            data_state="LIVE",
+                            as_of=datetime.now(timezone.utc),
+                            currency="USDT",
+                        )
+                errors.append(f"bybit HTTP {r.status_code}")
+            except Exception as exc:
+                errors.append(f"bybit: {str(exc)[:80]}")
+
+            # 3. OKX (returns live last/askPx/bidPx)
+            try:
+                inst = self._to_okx_inst(sym)
+                r = await client.get(f"{self.OKX_URL}/ticker", params={"instId": inst})
+                if r.status_code == 200:
+                    items = r.json().get("data") or []
+                    if items and items[0].get("last"):
+                        return PaperQuote(
+                            symbol=sym,
+                            price=Decimal(str(items[0]["last"])),
+                            source="okx",
+                            data_state="LIVE",
+                            as_of=datetime.now(timezone.utc),
+                            currency="USDT",
+                        )
+                errors.append(f"okx HTTP {r.status_code}")
+            except Exception as exc:
+                errors.append(f"okx: {str(exc)[:80]}")
+
+        raise RuntimeError(f"Live crypto quote unavailable for {sym} ({'; '.join(errors)}).")
 
     async def get_candles_since(self, symbol: str, since: datetime, timeframe: str = "1m") -> list[TerminalCandle]:
         sym = normalize_binance_symbol(symbol)
         start_ms = int(since.timestamp() * 1000)
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            r = await client.get(
-                f"{self.BASE_URL}/klines",
-                params={"symbol": sym, "interval": timeframe, "startTime": start_ms, "limit": 500},
-            )
-        if r.status_code != 200:
-            return []
-        rows = r.json()
-        out: list[TerminalCandle] = []
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        for row in rows:
-            ts_dt = datetime.fromtimestamp(row[0] / 1000.0, tz=timezone.utc)
-            out.append(
-                TerminalCandle(
-                    symbol=sym,
-                    exchange="BINANCE",
-                    asset_class="crypto",
-                    timeframe=timeframe,
-                    timestamp=ts_dt.isoformat(timespec="seconds"),
-                    open=float(row[1]),
-                    high=float(row[2]),
-                    low=float(row[3]),
-                    close=float(row[4]),
-                    volume=float(row[5]),
-                    currency="USDT",
-                    source=self.name,
-                    data_state="LIVE",
-                    as_of=now_iso,
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            # 1. Binance klines
+            try:
+                r = await client.get(
+                    f"{self.BINANCE_URL}/klines",
+                    params={"symbol": sym, "interval": timeframe, "startTime": start_ms, "limit": 500},
                 )
-            )
-        return out
+                if r.status_code == 200:
+                    rows = r.json()
+                    return [
+                        TerminalCandle(
+                            symbol=sym,
+                            exchange="BINANCE",
+                            asset_class="crypto",
+                            timeframe=timeframe,
+                            timestamp=datetime.fromtimestamp(row[0] / 1000.0, tz=timezone.utc).isoformat(timespec="seconds"),
+                            open=float(row[1]),
+                            high=float(row[2]),
+                            low=float(row[3]),
+                            close=float(row[4]),
+                            volume=float(row[5]),
+                            currency="USDT",
+                            source="binance",
+                            data_state="LIVE",
+                            as_of=now_iso,
+                        )
+                        for row in rows
+                    ]
+            except Exception:
+                pass
+
+            # 2. Bybit klines fallback
+            try:
+                bybit_iv = {"1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "1d": "D"}.get(timeframe, "1")
+                r = await client.get(
+                    f"{self.BYBIT_URL}/kline",
+                    params={"category": "spot", "symbol": sym, "interval": bybit_iv, "start": start_ms, "limit": 200},
+                )
+                if r.status_code == 200 and r.json().get("retCode") == 0:
+                    rows = (r.json().get("result") or {}).get("list") or []
+                    out = [
+                        TerminalCandle(
+                            symbol=sym,
+                            exchange="BYBIT",
+                            asset_class="crypto",
+                            timeframe=timeframe,
+                            timestamp=datetime.fromtimestamp(int(row[0]) / 1000.0, tz=timezone.utc).isoformat(timespec="seconds"),
+                            open=float(row[1]),
+                            high=float(row[2]),
+                            low=float(row[3]),
+                            close=float(row[4]),
+                            volume=float(row[5]),
+                            currency="USDT",
+                            source="bybit",
+                            data_state="LIVE",
+                            as_of=now_iso,
+                        )
+                        for row in rows
+                    ]
+                    out.reverse()
+                    return out
+            except Exception:
+                pass
+        return []
+
+
+BinancePaperDataAdapter = CryptoPaperDataAdapter
 
 
 class IndianPaperRouter:
@@ -363,7 +457,7 @@ class IndianPaperRouter:
             AngelOneMarketDataAdapter(),
             FyersMarketDataAdapter(),
         ]
-        self.crypto_adapter = BinancePaperDataAdapter()
+        self.crypto_adapter = CryptoPaperDataAdapter()
 
     def provider_statuses(self) -> list[dict[str, Any]]:
         return [a.token_status() for a in self.in_adapters] + [self.crypto_adapter.token_status()]
