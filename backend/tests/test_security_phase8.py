@@ -89,24 +89,28 @@ def test_unhandled_generic_error_no_stack_trace() -> None:
 
 
 def test_seeded_owner_login_and_change_password() -> None:
+    import uuid
     app.state.limiter._storage.reset()
-    # Seeded from backend/.env OWNER_EMAIL + OWNER_INITIAL_PASSWORD
-    login_r = client.post(
-        "/api/v1/auth/login",
-        json={"email": "admin@naradmuni.ai", "password": "NaradAdmin@2026"},
-    )
-    assert login_r.status_code == 200
-    assert login_r.json()["email"] == "admin@naradmuni.ai"
+    email = f"pwtest_{uuid.uuid4().hex[:8]}@example.com"
+    pw = "ValidStartPass123!"
+    new_pw = "ValidChangedPass456!"
 
-    # Change password then restore so test remains idempotent
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": pw, "accepted_terms": True},
+    )
+    assert reg.status_code == 201
+    assert reg.json()["email"] == email
+
     ch1 = client.post(
         "/api/v1/auth/change-password",
-        json={"current_password": "NaradAdmin@2026", "new_password": "NaradAdminNew@2026"},
+        json={"current_password": pw, "new_password": new_pw},
     )
     assert ch1.status_code == 200
-    ch2 = client.post(
-        "/api/v1/auth/change-password",
-        json={"current_password": "NaradAdminNew@2026", "new_password": "NaradAdmin@2026"},
-    )
-    assert ch2.status_code == 200
     client.post("/api/v1/auth/logout")
+
+    # Old password rejected, new password accepted
+    assert client.post("/api/v1/auth/login", json={"email": email, "password": pw}).status_code == 401
+    login_r = client.post("/api/v1/auth/login", json={"email": email, "password": new_pw})
+    assert login_r.status_code == 200
+    assert client.delete("/api/v1/auth/me").status_code == 200

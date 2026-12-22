@@ -15,6 +15,7 @@ from app.models.voiceprint import Voiceprint
 from app.schemas.stocks import PeriodEnum
 from app.schemas.voice import VoiceCandidate, VoiceCommandResponse, VoiceEnrollResponse
 from app.services import analysis, global_macro, scanner, symbols, voice_intent, voice_speaker, voice_stt
+from app.terminal.core.origin import verify_cookie_origin
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -150,6 +151,7 @@ async def enroll_voice(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceEnrollResponse:
+    verify_cookie_origin(request)
     if not (3 <= len(files) <= 5):
         raise HTTPException(
             status_code=422,
@@ -182,9 +184,11 @@ async def enroll_voice(
 
 @router.delete("/profile")
 async def delete_voice_profile(
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
+    verify_cookie_origin(request)
     vp = db.query(Voiceprint).filter(Voiceprint.user_id == current_user.id).first()
     if vp is not None:
         db.delete(vp)

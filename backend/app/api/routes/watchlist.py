@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
@@ -8,6 +8,7 @@ from app.models.watchlist import WatchlistItem
 from app.schemas.auth import WatchlistAddRequest, WatchlistItemResponse
 from app.schemas.stocks import validate_symbol_str
 from app.services import indicators, market_data, patterns, symbols
+from app.terminal.core.origin import verify_cookie_origin
 
 router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 
@@ -40,10 +41,12 @@ async def list_watchlist(
 
 @router.post("", response_model=WatchlistItemResponse, status_code=status.HTTP_201_CREATED)
 async def add_to_watchlist(
+    request: Request,
     body: WatchlistAddRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> WatchlistItemResponse:
+    verify_cookie_origin(request)
     sym = market_data.resolve_fetch_symbol(body.symbol)
     existing = (
         db.query(WatchlistItem)
@@ -76,10 +79,12 @@ async def add_to_watchlist(
 
 @router.delete("/{symbol}")
 async def remove_from_watchlist(
+    request: Request,
     symbol: str = Path(..., min_length=1, max_length=20),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
+    verify_cookie_origin(request)
     try:
         sym = market_data.resolve_fetch_symbol(validate_symbol_str(symbol))
     except ValueError as exc:

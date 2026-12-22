@@ -57,8 +57,12 @@ export default function WatchlistPage() {
   };
 
   const handleRemove = async (symbol: string) => {
-    await removeWatchlist(symbol);
-    setItems((prev) => prev.filter((x) => x.symbol !== symbol));
+    try {
+      await removeWatchlist(symbol);
+      setItems((prev) => prev.filter((x) => x.symbol !== symbol));
+    } catch {
+      setNotifStatus(`Could not remove ${symbol}. Please try again.`);
+    }
   };
 
   const enableBrowserAlerts = async () => {

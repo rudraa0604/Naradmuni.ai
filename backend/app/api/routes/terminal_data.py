@@ -14,7 +14,7 @@ from app.models.terminal import TerminalDrawing
 from app.models.user import User
 from app.terminal.core.audit import record_audit_log
 from app.terminal.core.flags import require_feature
-from app.terminal.core.origin import verify_admin_origin
+from app.terminal.core.origin import verify_admin_origin, verify_cookie_origin
 from app.terminal.data.instruments import get_instrument_catalog, search_instruments
 from app.terminal.data.models import MarketType, TerminalCandlesResponse, TerminalQuoteResponse
 from app.terminal.data.router import data_router
@@ -136,6 +136,7 @@ async def create_drawing(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    verify_cookie_origin(request)
     sym = _validate_symbol(body.symbol)
     if body.tool not in ALLOWED_DRAWING_TOOLS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid drawing tool.")
@@ -170,6 +171,7 @@ async def update_drawing(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    verify_cookie_origin(request)
     row = (
         db.query(TerminalDrawing)
         .filter(TerminalDrawing.id == drawing_id, TerminalDrawing.user_id == user.id)
@@ -199,6 +201,7 @@ async def delete_drawing(
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    verify_cookie_origin(request)
     row = (
         db.query(TerminalDrawing)
         .filter(TerminalDrawing.id == drawing_id, TerminalDrawing.user_id == user.id)

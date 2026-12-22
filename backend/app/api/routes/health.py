@@ -33,7 +33,7 @@ async def admin_llm_status(current_user: User = Depends(get_current_user)) -> di
     owner_email = settings.owner_email.strip().lower()
     is_admin_role = getattr(current_user, "role", "public") == "admin"
     is_owner = bool(owner_email and current_user.email.lower() == owner_email)
-    if not is_admin_role and not is_owner and current_user.id != 1:
+    if not is_admin_role and not is_owner:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Owner access required.",

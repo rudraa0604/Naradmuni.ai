@@ -73,14 +73,18 @@ export default function LiveMarketPage() {
     return () => clearTimeout(id);
   }, [activeTab, loadTab]);
 
-  // SSE stream with automatic 60s polling fallback
+  // Keep a single SSE connection alive across tab switches; only poll if SSE drops
   useEffect(() => {
     const apiBase =
       process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
     let es: EventSource | null = null;
+    let connected = false;
     try {
       es = new EventSource(`${apiBase}/market/stream`);
-      es.onopen = () => setSseLive(true);
+      es.onopen = () => {
+        connected = true;
+        setSseLive(true);
+      };
       es.onmessage = (evt) => {
         try {
           const payload = JSON.parse(evt.data);
@@ -91,20 +95,23 @@ export default function LiveMarketPage() {
           // ignore malformed heartbeat
         }
       };
-      es.onerror = () => setSseLive(false);
+      es.onerror = () => {
+        connected = false;
+        setSseLive(false);
+      };
     } catch {
       // fallback polling remains active
     }
 
     const poll = setInterval(() => {
-      loadTab(activeTab);
+      if (!connected) void loadTab("gainers");
     }, 60_000);
 
     return () => {
       es?.close();
       clearInterval(poll);
     };
-  }, [activeTab, loadTab]);
+  }, [loadTab]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);

@@ -1,262 +1,212 @@
-# Naradmuni.ai — Indian Equity, Options & Educational Market Research Platform
+# Naradmuni.ai — Indian, Global & Crypto Equity Research + Pro Trading Terminal
 
-> **Clarity before capital.** An institutional-grade, **100% free**, bilingual (English & Hindi + multi-language) Indian stock market research workspace, intraday TradingView chart studio, options workbench, voice assistant, and interactive beginner textbook built for retail investors in India.
+> **Clarity before capital.** A **100% free-first**, bilingual (**English, Hindi & 11-language translator**) market research platform, **TradingView-style multi-market Terminal** (India, Global, Crypto), intraday chart studio, options workbench, AI voice assistant, and illustrated 8-chapter stock market textbook built for retail learners.
 
 - **Developer:** Rudra Pratap Chaurasiya
-- **Release Date:** 18 December 2026
-- **License / Cost Model:** 100% Free-First Architecture (zero paid APIs or subscriptions required)
+- **Repository:** https://github.com/rudraa0604/Naradmuni.ai
+- **Cost Model:** 100% Free-First Architecture (zero paid APIs, brokers, or subscriptions required)
 
-> **SEBI Educational Disclaimer:** *Investments and trading in securities markets (Equity, Futures & Options) are subject to market risks. Naradmuni.ai provides educational data, technical visualization, and research studies only — it is **not** a SEBI-registered investment advisor or broker. It never generates "Buy", "Sell", or guaranteed return recommendations. Every market decision is solely at the user's own judgment and risk.*
+> [!IMPORTANT]
+> **SEBI Educational Disclaimer:** *Investments and trading in securities markets (Equity, Futures, Options, Commodities, Forex & Crypto) carry risk. Naradmuni.ai provides educational data, technical visualization, historical backtests, and rule-based research studies only — it is **not** a SEBI-registered investment advisor or broker. It never places orders, never runs paper-trading accounts, and never emits "Buy", "Sell", "sure shot", or guaranteed-return recommendations. Every financial decision is solely at the user's own judgment and risk.*
 
 ---
 
-## 1. Executive Summary & Problem Statement (Synopsis Ready)
+## 1. What Makes Naradmuni.ai Different
 
-Retail participation in India's NSE and BSE markets has grown rapidly, yet new investors often struggle with two major problems:
-1. **Fragmented & Overwhelming Tools:** Beginners juggle one app for candlesticks, another for company fundamentals, another for news, and rely on unverified social-media/Telegram "tips".
-2. **Lack of Structured Financial Literacy:** Most analytics platforms show raw ratios (`P/E`, `ROE%`, `RSI`, `VWAP`, `Theta`) without explaining what they mean or giving objective risk boundaries (*Invalidation levels*).
+Retail traders and beginners usually jump between separate apps for charts, fundamentals, news, option chains, scanners, and learning. **Naradmuni.ai unites everything in one calm, transparent workspace:**
 
-**Naradmuni.ai solves this in a single calm workspace** by combining:
-- Transparent, rule-verified equity & options analysis grounded strictly in real market numbers.
-- Zero-jargon **Beginner Mode** and a full **8-chapter illustrated textbook (*Naradmuni Granth*)**.
-- Clear **Bullish / Neutral / Bearish** directional framing paired with explicit downside risks and invalidation triggers.
-- Bilingual **Hello Narad** voice control (English & Hindi) with local speaker-verification convenience lock.
-- Complete **zero-paid-API** sustainability via smart free-tier routing and a deterministic local fallback engine.
+1. **Main Research Platform (India NSE/BSE):** Deep share analysis (`/search`), pro intraday charts (`/charts`), options workbench (`/options`), live scanner (`/live`), side-by-side share comparison (`/compare`), saved watchlist with browser alerts (`/watchlist` & `/saved`), and the illustrated 8-chapter book (*Naradmuni Granth*, `/granth`).
+2. **Narad Muni Terminal (`/terminal`):** A fullscreen `100dvh` TradingView-style multi-market terminal supporting **Indian Equities & Indices (`IN`)**, **Global Shares, Indices, Gold/Silver/Oil & Forex (`GLOBAL`)**, and **Live Crypto (`CRYPTO`)** with a **9-provider automatic failover router**, **18 editable drawing tools**, **32 technical indicators**, **20+ candlestick & chart patterns**, **deterministic `नारद मुनी Intelligence`**, **10 chart-overlay & 5-year backtest strategies**, **risk calculator**, **on-demand scanner**, and a full **owner Admin Console (`/admin/terminal`)**.
+3. **Bilingual Voice Assistant (`Hello Narad` / `हेलो नारद`):** Draggable circular VoiceOrb with English/Hindi wake phrases, chunked TTS narration, `faster-whisper` fallback transcription, and an optional local speaker-embedding convenience lock.
+4. **Zero-Paid-API Resilience:** Runs end-to-end on free public feeds and deterministic rule-based engines — external free LLM and market API keys are completely optional enhancements.
 
 ---
 
 ## 2. System Architecture
 
 ```text
-+-----------------------------------------------------------------------------------+
-|                        FRONTEND — Next.js 16 (Turbopack) + React 19               |
-|  Tailwind CSS v4 | Day & Night Theme | Multi-Language Translator | Lightweight    |
-|  Charts v5 | Custom A4 PDF Print Engine | Web Speech API VoiceOrb | Dual-Ring UI  |
-+-----------------------------------------+-----------------------------------------+
-                                          | REST JSON + SSE Stream (/api/v1)
-                                          v
-+-----------------------------------------------------------------------------------+
-|                          BACKEND — FastAPI (Python 3.14)                          |
-|  Pydantic v2 Validation | SecurityHeadersMiddleware | SlowAPI Rate Limiter        |
-|  APScheduler (60s NSE Snapshot) | Argon2id Auth + HttpOnly Cookie Sessions        |
-+------------------+----------------------------+--------------------+--------------+
-                   |                            |                    |
-                   v                            v                    v
-+-------------------------+    +-------------------------+  +-----------------------+
-|   Market & News Feeds   |    |  Free-First LLM Router  |  |  Local Data & Voice   |
-|  yfinance + nsepython   |    | OpenAI-Compat Routing + |  | SQLite / Neon DB      |
-|  Black-Scholes Ladder   |    | Grounding & Guardrails  |  | Vectorbt Backtester   |
-|  Google News RSS        |    | -> Local Rules Fallback |  | faster-whisper + MFCC |
-+-------------------------+    +-------------------------+  +-----------------------+
++-------------------------------------------------------------------------------------+
+|                    FRONTEND — Next.js 16 (App Router + Turbopack)                   |
+|  React 19 | TypeScript | Tailwind CSS v4 | Day/Night Theme | 11-Lang Translator     |
+|  lightweight-charts v5 (Candles, Overlays, SeriesMarkers) | A4 PDF Print Engine     |
+|  Binance Live WebSocket (Crypto) | Web Speech VoiceOrb | Responsive Laptop & Mobile |
++------------------------------------------+------------------------------------------+
+                                           | REST JSON + SSE (/api/v1)
+                                           v
++-------------------------------------------------------------------------------------+
+|                         BACKEND — FastAPI (Python 3.14)                             |
+|  Pydantic v2 | Argon2id + HttpOnly JWT | SlowAPI Rate Limiter | CSRF Origin Guards  |
+|  SecurityHeadersMiddleware | Wake-Refresh Scanner (Render Free-Tier Safe)           |
++--------------------+----------------------------+--------------------+--------------+
+                     |                            |                    |
+                     v                            v                    v
++-------------------------+  +-------------------------+  +---------------------------+
+| 9-Provider Data Router  |  |  Free-First LLM Router  |  |   Engines & Persistence   |
+| • yfinance / nsepython  |  | Gemini, Groq, Cerebras, |  | SQLite / Neon Postgres    |
+| • Binance/Bybit/OKX     |  | OpenRouter, Cloudflare, |  | Pure-NumPy Backtester     |
+| • CoinGecko, Finnhub,   |  | NVIDIA, Mistral(opt-in) |  | 32 Indicators + Patterns  |
+|   TwelveData, AlphaVant.|  | -> Local Rules Fallback |  | faster-whisper + MFCC     |
+| Auto-Failover & Circuit |  | Grounding & Guardrails  |  | Feature Flags & Audit Log |
++-------------------------+  +-------------------------+  +---------------------------+
 ```
 
 ---
 
-## 3. Complete Feature Breakdown (A to Z)
+## 3. Complete Route Map
 
-### A. Glassmorphic Landing Experience (`/`)
-- **Click-Anywhere Welcome Splash:** Opens cleanly with glowing circular emblem, concise plain-language summary, quick shortcut chips (`Share Search`, `Live Charts`, `Options Study`, `Live Market`), Gold Rush `EN | हिं` switch, Starlight Day/Night switch, and tap-anywhere-to-enter Home navigation.
-- **Naradmuni Granth Spotlight Card:** Placed immediately after the hero section with the custom circular open-book artwork.
-- **Scroll-Animated Tool Showcase (`#all-tools`):** Direct cards linking to every major workspace (`/search`, `/charts`, `/options`, `/live`, `/compare`, `/watchlist`).
-- **Interactive Report Guide:** Tabbed walkthrough of *Report Modules*, *Compare Preview*, *Ask & Simple Mode*, *Live NSE Scanner*, and *Hello Narad Voice Preview*.
-- **About & Developer Card:** Transparent explanation of the 3-step pipeline plus creator profile badge.
-- **Angel One-Style Dark Market Risk Disclosure Footer:** Permanent dark SEBI risk notice across all pages (English & Hindi).
+### Frontend Pages (`25` Static/App Routes)
 
-### B. Deep Share Research & A4 PDF Export (`/search`)
-- **Smart Equity Autocomplete:** Searches across NSE Nifty 500 stocks and Hindi/English spoken aliases (`ETERNAL.NS`, `TMPV.NS`, `BANKINDIA.NS`, etc.).
-- **Dual-Source Price Integrity:** Cross-checks `yfinance` against `nsepython` and displays live **Data Quality Badges** (`fresh`, `delayed`, `partial`, `stale`) plus an automatic warning when sources diverge by `> 1%`.
-- **4-Pillar Naradmuni Score (`0–100`) & Clear View:** Combines Technicals, Fundamentals, News Sentiment, and Out-of-Sample Backtest performance into a **Bullish / Neutral / Bearish** bias alongside **Reasons For**, **Key Risks**, **Invalidation Price**, and *"Narad Muni's Clear View"*.
-- **Simple vs Detailed Toggle + Ask Narad:** Explains ratios cleanly for first-time learners and answers follow-up questions strictly from the computed stock JSON (rate-limited to 10 questions/hour).
-- **Interactive Technicals, Fundamentals, News & 5-Year Backtest:** Includes adjusted-price `vectorbt` simulation across 4 rule strategies compared honestly against Buy-and-Hold over train/test splits, plus annual return heatmaps.
-- **Download A4 Sheet (PDF):** One-click clean A4 printable/PDF report (`StockAnalysisA4Sheet`) hiding site chrome and formatting overview, verdict, risks, ratios, backtest stats, headlines, and full SEBI risk disclaimer on crisp white paper.
-
-### C. Pro Intraday & Swing Chart Studio (`/charts` + `StockChart`)
-- **TradingView `lightweight-charts` v5:** High-FPS candlesticks and volume histogram.
-- **All Timeframes:** Macro periods (`1D`, `1W`, `1M`, `6M`, `1Y`, `5Y`) plus true NSE-session-aligned **Intraday Intervals** (`1m`, `2m`, `3m`, `5m`, `7m`, `10m`, `14m`, `15m`, `30m`, `1h`) with **Live 15s auto-refresh** toggle.
-- **Uncluttered Default Design:** Opens strictly with candlesticks + volume + a helpful note below `Table` (*"Tip: Tap any indicator below"*).
-- **Tap-to-Add Indicators & Oscillators (Zero Flicker In-Place Updates):**
-  - Overlays: `Supertrend (10,3)`, `VWAP`, `EMA (9/21)`, `SMA (50/200)`, `Bollinger Bands (20,2)`, `Levels (Support/Resistance)`, `Patterns` (spaced cleanly to prevent label overlap).
-  - Oscillators: `Off`, `RSI (14)`, `MACD (12,26,9)` with automatic dynamic vertical sizing so sub-panes never clip.
-- **Scroll Lock & Independent Chart Day/Night Switch:** `Lock Chart` prevents outer page scroll while zooming; `Auto Y / Free Y` enables vertical price dragging; `Starlight` mini toggle lets users view charts in dark mode even inside Day theme (and vice versa).
-- **Double-Click Zoom-In:** Double-clicking any preview chart opens `/charts` with side-by-side **Naradmuni Mentor Feed** drawer.
-
-### D. Options Workbench & Educational Mentor Feed (`/options`)
-- **Instrument Coverage:** Indices (`NIFTY`, `BANKNIFTY`, `FINNIFTY`, `MIDCPNIFTY`, `SENSEX`, `INDIAVIX`) plus searchable NSE F&O stocks.
-- **Pre-Market Outlook:** Tracks overnight global cues (`S&P 500`, `Nasdaq`, `Nikkei`, `Hang Seng`, `Brent Crude`, `USD/INR`), estimates Gap Up/Down bias, ATR/ADR projected range, and India VIX.
-- **Option Chain & Theoretical Fallback:** Displays live NSE option strikes (ATM highlight, Call/Put OI, IV, LTP) with automatic Black-Scholes Greeks fallback (`Delta`, `PCR`, `Max Pain`, Resistance/Support OI walls).
-- **Naradmuni Educational Mentor Feed (`NaradMentorFeed.tsx`):**
-  - Scans visible candles live (zero extra AI cost) to log timestamped setups:
-    - **Call-Side Bullish Zone (`CE Study`)**: Supertrend Up flips, EMA 9>21 crossovers, Hammer/Engulfing near VWAP.
-    - **Put-Side Bearish Zone (`PE Study`)**: Supertrend Down flips, EMA 9<21, Shooting Star/Engulfing below VWAP.
-    - **Sideways / Theta Decay Risk**: Compressed EMA/RSI chop warning buyers about time-value decay.
-  - Shows **Spot Price**, **Study Zone**, **Invalidation Level**, **Historical Candle Outcome Scoreboard** (`Follow-Through` vs `Invalidated %`), filter tabs, and collapsible `CE / PE` Guide. *(No virtual paper trading simulator.)*
-- **Download A4 Options PDF:** Complete A4 printable summary (`OptionsAnalysisA4Sheet`) with option strikes and SEBI disclaimer.
-
-### E. Naradmuni Granth — Illustrated A4 Stock Market Book (`/granth`)
-- Built for complete beginners with zero prior stock market knowledge:
-  - Custom circular **Naradmuni Granth** crest and official corner Seal Emblem on every A4 chapter page.
-  - **Searchable Table of Contents** & persistent reading progress tracker.
-  - **Listen Chapter** (voice narration) + **Print A4 / PDF** export.
-  - **Inspirational Wisdom Quote** (Warren Buffett, Benjamin Graham, Mark Zuckerberg, Peter Lynch, Charlie Munger, Swami Vivekananda) on every A4 page footer.
-  - **8 Pure Stock-Market Chapters** (custom SVG chart & 12-candlestick atlas included):
-    1. Basics of the Indian Stock Market (NSE, BSE, Nifty, Sensex, Market Cap, Demat, IPO)
-    2. 7 Things to Check Before Studying Any Share (Business, Revenue, P/E, ROE, ROCE, Debt/Equity, Promoters)
-    3. Types of Price Charts & Candlestick Anatomy (Line, OHLC Bar, Heikin-Ashi, Candlestick SVG breakdown)
-    4. Complete Candlestick Patterns Atlas (12 illustrated SVGs: Hammer, Inverted Hammer, Shooting Star, Hanging Man, Doji, Marubozu, Bull/Bear Engulfing, Morning/Evening Star, Three White Soldiers, Three Black Crows)
-    5. Main Technical Indicators Explained Clearly (Supertrend, VWAP, EMAs, SMAs, RSI, MACD, Bollinger, Support/Resistance)
-    6. Options Trading Basics (CE, PE, ATM/ITM/OTM, Lot Size, Theta Decay, VIX, PCR)
-    7. Intraday vs Swing Trading (Timeframes, Screen Time, Gap Risk & Capital Discipline)
-    8. Market Risk Rules, Discipline & Investor Mindset
-
-### F. Live Market Scanner (`/live`), Share Compare (`/compare`) & Watchlist (`/watchlist`)
-- **Live Scanner (`/live`):** Real-time snapshot lists (*Gainers*, *Losers*, *Near 52W Low*, *Near 52W High*, *Volume Spikes*, *Signals Now*), SSE push updates with 60s fallback, daily **AI Morning Brief**, and interactive Stock Slide-Over drawer.
-- **Compare Shares (`/compare`):** Side-by-side comparison of any two Indian equities across scores, valuation, profitability, leverage, and backtest return delta.
-- **Saved Watchlist (`/watchlist`):** Auth-backed personal watchlists with free browser `Notification` alerts when tracked stocks trigger new candlestick patterns or cross key support/resistance zones.
-
-### G. Bilingual Voice Assistant (`VoiceOrb`) & Accessibility
-- **Hybrid Wake-to-Speech Pipeline:** Browser Web Speech wake detection (`"Hello Narad"` / `"हेलो नारद"`), calm **Male** wake acknowledgement followed by natural **Female** research narration, chunked `speechSynthesis`, local `faster-whisper` audio transcription fallback, and quick typed query box.
-- **Personal Owner Voiceprint Lock:** Optional 5-clip acoustic MFCC speaker-embedding verification on `/login` (discards raw audio immediately).
-- **UI Polish & Navigation:** Global **Back bar + Breadcrumbs** on every inner route, **Gold Rush** metallic `EN | हिं` + 11-language translator switch, **Starlight** sun/moon Day & Night switch, and **Dual-Ring + Center Emblem + Heartbeat + Progress Step** loader (`NaradLoader`).
-
----
-
-## 4. Technology Stack
-
-| Layer | Technologies & Libraries |
+| Route | Purpose |
 |---|---|
-| **Frontend Framework** | Next.js `16.5.3` (App Router + Turbopack), React `19.3.1`, TypeScript `^5` |
-| **Styling & UI** | Tailwind CSS `^4.3.3`, custom Day/Night CSS variables, Glassmorphic design, `lucide-react` |
-| **Financial Charting** | `lightweight-charts@^5.4.0` (Candlesticks, PriceLines, SeriesMarkers, multi-pane RSI/MACD), `recharts` |
-| **Forms & Validation** | `react-hook-form`, `@hookform/resolvers`, `zod` |
-| **Backend API** | FastAPI (Python 3.14), Uvicorn, Pydantic v2, APScheduler, SlowAPI |
-| **Database & ORM** | SQLAlchemy `2.0.48`, SQLite (local) / PostgreSQL (Neon free tier optional) |
-| **Quantitative & Backtesting** | `pandas==2.3.3`, `numpy`, `vectorbt`, `ta`, Black-Scholes strike pricing model |
-| **Market & News Data** | `yfinance`, `nsepython`, NSE live option-chain endpoints, Google News RSS (`feedparser`), local VADER + Hindi lexicon |
-| **AI Routing & Guardrails** | Generic `OpenAICompatProvider`, task-based routing, RPM/daily counters, 3-fail circuit breaker, number grounding validator, banned-word compliance filter, deterministic `rules` fallback |
-| **Security & Auth** | `argon2-cffi` password hashing, JWT inside `HttpOnly` cookies, CSP / Frame / Referrer / HSTS middleware |
-
----
-
-## 5. Security, Privacy & Regulatory Safeguards
-
-1. **Zero Buy/Sell Advisory Language:** Backend guardrails (`app/services/llm/guards.py`) and UI components strictly block directive terms (`"Buy"`, `"Sell"`, `"sure shot"`, `"guaranteed"`) and verify that every number in AI prose matches computed market JSON inputs.
-2. **Privacy on Free AI Tiers:** Only public market figures and public news headlines are ever forwarded to external free-tier AI models. Emails, passwords, user IDs, watchlists, voice clips, and voiceprint embeddings never leave the server.
-3. **Authentication & Brute-Force Defense:** Passwords use `argon2id` hashing; sessions are stored in `HttpOnly` cookies (`SameSite=Lax`); login/registration routes enforce IP rate limits (`5/min` and `3/min`) plus temporary 15-minute account lockouts after repeated failed attempts.
-4. **Input & File Safety:** Strict regex symbol validation (`^[A-Z0-9&-.]{1,20}$`), Pydantic schemas on every endpoint, audio MIME allow-listing, and strict 5 MB upload size limit.
-5. **Security Headers & Secret Isolation:** `SecurityHeadersMiddleware` attaches `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`, and production HTTPS/HSTS headers. Environment files (`backend/.env`, `frontend/.env.local`, `*.db`) are excluded via `.gitignore`.
-
----
-
-## 6. Free Services & Data Sources Used
-
-| Service | Purpose | Free Limit Reference | Documentation |
-|---|---|---|---|
-| **Local `rules` Engine** | Offline deterministic verdicts & voice intent | Unlimited (0 external calls) | `backend/app/services/ai_verdict.py` |
-| **Google AI Studio (Gemini)** | Primary verdict & morning brief (optional) | Free tier (no card required; per-model RPM/RPD in AI Studio) | https://ai.google.dev/pricing |
-| **Groq** | Fast voice intent, simple mode & Q&A (optional) | Free developer tier (rate-limited) | https://console.groq.com/docs/rate-limits |
-| **Cerebras / OpenRouter (`:free`)** | Optional inference fallbacks | Free tiers (`:free` suffix enforced on OpenRouter) | https://inference-docs.cerebras.ai / https://openrouter.ai |
-| **Cloudflare AI / NVIDIA NIM / HF** | Extra optional backups | Free community/developer tiers | https://developers.cloudflare.com/workers-ai/ |
-| **Mistral (`MISTRAL_ALLOWED=false`)** | Opt-in public-data only backup | Free tier (disabled by default unless explicitly allowed) | https://docs.mistral.ai |
-| **yfinance + nsepython** | Delayed prices, history & option chains | Free public endpoints | Yahoo Finance / NSE India |
-| **Google News RSS + Local Lexicon** | Headlines & offline sentiment scoring | Unlimited local CPU | `backend/app/services/sentiment.py` |
-| **faster-whisper + Web Speech API** | Speech-to-text, wake phrase & TTS | Unlimited local CPU / Browser | `backend/app/services/voice_stt.py` |
-| **SQLite / Neon Free** | App database | Unlimited locally; Neon free tier for cloud | https://neon.tech/pricing |
-
-> **Security Note:** Never paste real API keys, tokens, or credentials into code, docs, or version control. Always configure keys strictly inside your local ignored `backend/.env` or hosting dashboard secrets.
-
----
-
-## 7. Application Routes Map
-
-### Frontend Pages (`21` Routes)
-- `/` — Landing hero, *Naradmuni Granth* spotlight, tool grid, interactive report showcase, developer card & disclaimer
-- `/search` — Deep stock research report, technicals, fundamentals, 5Y backtest, Ask Narad & Download A4 PDF
-- `/charts` — Pro interactive Candlestick workspace (`1m`–`5Y`), tap-to-add indicators, chart Day/Night toggle & Mentor Feed
-- `/options` — Indices & NSE F&O workbench, pre-market cues, ATM strike ladder, Mentor Feed & Download A4 PDF
-- `/granth` — *Naradmuni Granth Stock Market Book* (8 illustrated chapters, SVG candlestick atlas, quotes, voice & A4 PDF print)
-- `/live` — Live NSE scanner tabs, morning brief & SSE stream
-- `/compare` — Side-by-side comparison of two Indian stocks
-- `/watchlist` — Saved stocks & free browser notification alerts
-- `/login` & `/register` — Account login, registration, password update & personal Voiceprint enrollment
-- `/admin/llm` — Owner-only free AI provider health & daily counter telemetry
-- `/privacy` & `/terms` — Privacy disclosures & SEBI educational terms
+| `/` | Landing hero, *Naradmuni Granth* spotlight, tool grid, interactive walkthrough, developer card & SEBI disclosure |
+| `/search` | Deep Indian stock report (4-pillar score, fundamentals, technicals, news, 5Y backtest, Ask Narad, **A4 PDF export**) |
+| `/charts` | Pro `lightweight-charts` studio (`1m`–`5Y`), tap-to-add indicators, Day/Night toggle & Mentor Feed |
+| `/options` | Indices (`NIFTY`, `BANKNIFTY`, `FINNIFTY`, `MIDCPNIFTY`, `SENSEX`, `INDIAVIX`) & NSE F&O workbench, pre-market cues, ATM strike ladder (live NSE or Black-Scholes model), Mentor Feed & **A4 PDF** |
+| `/live` | Live NSE scanner (*Gainers*, *Losers*, *52W Low*, *52W High*, *Volume Spikes*, *Signals Now*), SSE push + wake-refresh, AI Morning Brief |
+| `/compare` | Side-by-side comparison of any two Indian shares (scores, ratios, valuation, backtest delta) |
+| `/watchlist` (`/saved` redirects here) | Auth-backed saved watchlist + browser `Notification` alerts for S/R proximity & new candlestick patterns |
+| `/granth` | *Naradmuni Granth* — 8 illustrated beginner chapters, 12-pattern SVG atlas, search, progress tracker, audio narration & **A4 PDF print** |
+| `/terminal` | **Narad Muni Terminal** — Fullscreen laptop & mobile trading research terminal (`IN`, `GLOBAL`, `CRYPTO`) |
+| `/terminal/data-health` | Public/transparent data provider status, rate budgets, circuit cooldowns & failover log |
+| `/login` & `/register` | Argon2id authentication, password change, account deletion & optional Voiceprint enrollment |
+| `/admin/terminal` | Owner-only console: feature flags, provider priorities, force failover test, strategy publishing, user roles, audit log & safe JSON export |
+| `/admin/llm` | Owner-only free LLM router health & usage counters (zero keys exposed) |
+| `/privacy` & `/terms` | Privacy disclosures & SEBI educational terms |
 
 ### Backend API Groups (`/api/v1`)
-- `/health`, `/health/llm` — Server readiness & non-secret AI provider telemetry
-- `/auth/*` — Register, login, logout, session profile, password change
-- `/stocks/*` — Symbol search, deep analysis, OHLCV + custom minute intraday history, `vectorbt` backtest, Ask Narad, Compare
-- `/options/*` — Options universe, full pre-market + option chain + live setup analysis, intraday history
-- `/market/*` — Market status, scanner lists, daily morning brief, manual refresh, SSE live stream
-- `/voice/*` — Voice status, 5-sample enrollment, test verify, command understanding + TTS summary
-- `/watchlist/*` — Saved symbols CRUD & level/pattern alerts
-- `/ui/translate` — Lightweight cached batch translator for website languages
+
+| Prefix | Responsibilities |
+|---|---|
+| `/health`, `/health/llm`, `/admin/llm` | Readiness check & non-secret LLM usage telemetry |
+| `/auth/*` | Register, login, logout, session check (`/me`), change password, delete account |
+| `/stocks/*` | Search, overview, history (`1m`–`5Y`), technicals, fundamentals, news, backtest, compare, full analysis, Ask Narad |
+| `/options/*` | Options universe, pre-market + option chain + live setup analysis, intraday history |
+| `/market/*` | Market status, global macro cues, morning brief, 6 scanner lists, manual refresh, SSE `/stream` |
+| `/watchlist/*` | Saved watchlist CRUD & S/R + pattern alert checks |
+| `/voice/*` | Status, 3–5 sample enrollment, verify-test, profile delete, command understanding + spoken summary |
+| `/ui/translate` | Cached batch translator for website languages |
+| `/terminal/*` | Flags, health, shell, admin flags/users/strategies/providers/audit/export |
+| `/terminal/data/*` | Instrument catalog, symbol search, multi-provider candles & quotes, provider status, drawings CRUD (`GET/POST/PUT/DELETE`) |
+| `/terminal/indicators/*` | Catalog & computation for 32 technical indicators |
+| `/terminal/patterns/*` | Candlestick & chart pattern detection, structure (BOS) & S/R levels |
+| `/terminal/intelligence/*` | Deterministic rule-based `नारद मुनी Intelligence`, closed-candle `alerts_log`, Learn Mode guide |
+| `/terminal/backtest/*` | 10 strategies list, 5-year no-look-ahead backtest, multi-strategy compare, live chart **overlay & auto alerts** |
+| `/terminal/tools/*` | Risk/position calculator, on-demand multi-market scanner, breadth/heatmap, replay slice, calendar & FII/DII status |
 
 ---
 
-## 8. Project Directory Structure
+## 4. Narad Muni Terminal (`/terminal`) Deep Dive
 
-```text
-Naradmuni.Ai/
-├── backend/
-│   ├── app/
-│   │   ├── api/routes/       # FastAPI routers (auth, stocks, options, market, voice, watchlist, ui, health)
-│   │   ├── core/             # Config settings, Argon2id/JWT security, rate limiter, errors, logging
-│   │   ├── models/           # SQLAlchemy tables (User, Watchlist, Voiceprint, LlmUsage)
-│   │   ├── schemas/          # Pydantic v2 strict request/response models
-│   │   └── services/         # Market data, indicators, options pricing, backtest, sentiment, voice, llm/
-│   ├── scripts/              # Benchmark script for configured LLM providers
-│   ├── tests/                # Pytest test suite covering offline rules, security & options
-│   └── requirements.txt
-├── frontend/
-│   ├── app/
-│   │   ├── (app)/            # Interactive app routes (search, charts, options, granth, live, compare, watchlist)
-│   │   ├── (site)/           # Privacy & Terms pages
-│   │   ├── admin/llm/        # Owner LLM telemetry view
-│   │   ├── globals.css       # Light/Night tokens, Gold Rush/Starlight switches, NaradLoader & A4 print styles
-│   │   └── layout.tsx        # Root ThemeProvider, LanguageProvider, WelcomeSplash, Navbar, VoiceOrb, Footer
-│   ├── components/           # StockChart, NaradMentorFeed, StockReportA4Print, NaradLoader, Granth visuals, etc.
-│   ├── lib/                  # API client, indicator engine, mentor feed rules, granth book chapters, voice helpers
-│   └── public/               # Logos (logo-circle.png, logo-card.jpg, logo-granth.jpg, developer portrait)
-├── docs/                     # Rules, architecture, security & engineering decision memory
-├── scripts/dev.mjs           # Unified local launcher for Backend + Frontend
-├── start.ps1                 # Windows PowerShell helper script
-└── package.json              # Root convenience scripts (`npm run dev`)
-```
+- **Fullscreen Responsive Shell:** Adapts cleanly from `390px` phones (2-row compact header, horizontally scrollable drawing toolbar, slide-over drawers with tap-to-close backdrops, pinned bottom drawer chevron) to `1024px–1280px+` laptops (single-row header, resizable right sidebar `240px–560px`, resizable bottom drawer `140px–70vh`).
+- **Markets & Options Explorer (`Globe` button):** Categorized slide-out drawer covering Indian Options & Indices (with link to `/options`), Nifty 500 equities, Global Indices, Global Shares, Gold/Silver/Oil Commodities, Forex, and Crypto.
+- **18 Editable Drawing Tools:** Trendline, Ray, Parallel Channel, Horizontal Line, Vertical Line, Arrow, Fib Retracement, Fib Extension, Rectangle, Circle, Ellipse, Triangle, Brush, Text Note, Callout, Price Range, Bullish/Bearish Zone Box — select, move, resize, color, width, style, duplicate, undo, hide-all, and cloud save for signed-in users.
+- **Live Crypto + Honest Data States:** Real-time Binance WebSocket tick streaming for crypto (`LIVE`), paired with clear `DELAYED`, `HISTORICAL`, and `UNAVAILABLE` badges for Indian & Global feeds.
+- **Volume Legend & Chart Controls:** Hide/Remove/`+ Vol` chip, `Auto Y` vs true 1:1 `Free Y` vertical drag panning, `Log` scale, dark/light chart theme, accessible OHLCV table view, compare `%` overlay, and fullscreen mode.
+- **32 Indicators & Live Pattern Labels:** Overlay & separate oscillator panes plus toggleable **`Patterns`** markers directly on candlesticks (`▲ Hammer`, `▼ Shooting Star`, `– Doji`, etc.).
+- **Multi-Strategy Live Overlays (`Strategies` button):** Apply **1 to 6 strategies simultaneously** right on the chart (separate from the `Backtest` tab). Admin sees all **10 strategies** (including `vwap_reversion` & `orb_intraday`); public users see admin-approved strategies only.
+  - **Strict Anti-Repainting:** Confirmed markers evaluate only on **closed candles** (`candles[:-1]`); triggers on the forming final candle are tagged **`(dev)`** in amber.
+  - **SEBI-Safe Markers:** Uses **`▲ Bullish`** (green), **`▼ Bearish`** (red), and **`– Neutral`** (grey) — never directive `Buy`/`Sell` labels.
+  - **Auto Alerts:** Confirmed closed-candle strategy signals automatically log (deduplicated) into `नारद मुनी Intelligence → Alerts`.
+- **Bottom Resizable Drawer:** `Scanner` (on-demand), `Backtest` (up to 5Y, fees/slippage, 70/30 IS/OOS validation), `Risk` (position sizing & R:R), `Watchlist`, and `Data Health`.
 
 ---
 
-## 9. How to Run Locally (100% Free Setup)
+## 5. Multi-Provider Data Router & Render Free-Tier Reliability
 
-### Step 1: Configure Environment
-Copy `.env.example` into `backend/.env` and `frontend/.env.local`. You can leave every external AI key empty — the app runs end-to-end offline using the local `rules` engine.
+| Market | Priority Order | Notes |
+|---|---|---|
+| **IN** | `existing_market_data` (yfinance/NSE) → `twelvedata` → `alphavantage` → `nse_unofficial` | `twelvedata` free tier covers global well (returns `404` on NSE); `nse_unofficial` disabled by default (`403 Forbidden`) |
+| **GLOBAL** | `existing_market_data` → `finnhub` → `twelvedata` → `alphavantage` | Covers US stocks, global indices, commodities (`GC=F`, `SI=F`, `BZ=F`), forex (`EURUSD=X`) |
+| **CRYPTO** | `binance` → `bybit` → `okx` → `coingecko` | Live Binance WebSocket + automatic REST failover |
 
-### Step 2: Start Backend + Frontend Together
-From the project root (`Naradmuni.Ai/`):
+- **Secret Redaction:** `redact_secrets()` strips API keys/tokens from error strings and logs.
+- **Circuit Breakers & Rate Budgets:** Automatic cooldowns + last-good cache prevent hammering failing providers.
+- **Render Free-Tier Sleep Fix:** `ENABLE_SCHEDULER=false` by default; `scanner.trigger_wake_refresh_if_stale()` refreshes snapshots on demand after host wake-up instead of relying on an APScheduler loop that sleeps.
+
+---
+
+## 6. Security, Privacy & Known Limitations
+
+- **Authentication & RBAC:** Argon2id password hashing, JWT in `HttpOnly` cookies (`SameSite=None; Secure` in production, `SameSite=Lax` in dev), brute-force lockout (5 fails → 15 min), and strict `role == "admin"` checks (`admin/llm` checks role or `OWNER_EMAIL`).
+- **CSRF Defense:** `verify_admin_origin` enforces `Origin` on admin writes; `verify_cookie_origin` enforces `Origin` on cookie-authenticated write routes (`auth`, `watchlist`, `voice`, `drawings`) when `ENV=production`.
+- **Rate Limiting & Headers:** SlowAPI rate limits on auth, search, analysis, backtest, voice, and admin routes; `SecurityHeadersMiddleware` sets CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and production HSTS.
+- **SEBI-Safe AI Guardrails:** Blocks banned directive phrasing (`buy`, `sell`, `sure shot`, `guaranteed`, etc.), verifies number grounding, and always attaches the educational disclaimer.
+- **Honest Caveats / Known Limitations:**
+  - **Voiceprint lock is a convenience lock, not high-security biometrics:** When SpeechBrain ECAPA is unavailable, fallback uses 64-dim MFCC cosine similarity (`VOICE_MATCH_THRESHOLD=0.60`), which can have higher false-accept rates than neural speaker verification.
+  - **BSE autocomplete:** `nifty500.csv` powers NSE autocomplete; direct BSE tickers (e.g., `TCS.BO`) work for price/analysis via `yfinance` but are not indexed in search suggestions.
+  - **Option Chain off-hours / NSE blocks:** Falls back cleanly to a labeled 7-DTE Black-Scholes theoretical model (`pcr=None`); multi-expiry selector is not yet implemented.
+  - **Calendar & FII/DII endpoints:** Return honest `UNAVAILABLE` states until reliable official/configured feeds are wired.
+  - **Admin strategy publish & provider priority overrides:** Currently updated in memory on `/admin/terminal` (resets on server restart unless persisted to DB).
+  - **Production `JWT_SECRET`:** Always set a strong random `JWT_SECRET` (≥32 chars) in production hosting env vars; never leave the dev default.
+
+---
+
+## 7. Naradmuni Granth (8 Illustrated Chapters)
+
+1. Basics of the Indian Stock Market (NSE, BSE, Nifty, Sensex, Market Cap, Demat, IPO)
+2. 7 Things to Check Before Studying Any Share (Business, Revenue, P/E, ROE, ROCE, D/E, Promoters)
+3. Types of Price Charts & Candlestick Anatomy (Line, OHLC, Heikin-Ashi, Candlestick SVG)
+4. Complete Candlestick Patterns Atlas (12 custom SVG illustrations)
+5. Main Technical Indicators Explained Clearly (Supertrend, VWAP, EMA, SMA, RSI, MACD, BB, S/R)
+6. Options Trading Basics (CE, PE, ATM/ITM/OTM, Lot Size, Theta Decay, VIX, PCR)
+7. Intraday vs Swing Trading (Timeframes, Screen Time, Gap Risk & Discipline)
+8. Market Risk Rules, Discipline & Investor Mindset
+
+Includes search, `localStorage` reading progress, **Listen Chapter** (TTS), inspirational investor quotes, and **A4 PDF printing**.
+
+---
+
+## 8. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | Next.js `16.5.3` (App Router + Turbopack), React `19.3.1`, TypeScript `^5`, Tailwind CSS `^4.3.3`, `lucide-react`, `lightweight-charts@^5.4.0`, `recharts`, `zod` |
+| **Backend** | FastAPI (Python 3.14), Uvicorn, Pydantic v2, SlowAPI, APScheduler (optional), SQLAlchemy `2.0.48`, `cachetools` |
+| **Quant & Data** | `pandas==2.3.3`, `numpy`, `ta`, pure-NumPy long-only & next-open backtesters (no heavy numba/vectorbt RAM spike), Black-Scholes options pricing, `yfinance`, `nsepython`, `httpx`, `feedparser`, `rapidfuzz` |
+| **Voice & Security** | Web Speech API, `faster-whisper`, spectral MFCC / optional SpeechBrain ECAPA, `argon2-cffi`, PyJWT |
+| **Database** | SQLite (local dev) / PostgreSQL (Supabase or Neon free tier with RLS enabled on terminal tables) |
+
+---
+
+## 9. Local Setup & Verification
+
+### 1. Environment Variables
+Copy `.env.example` to `backend/.env` and configure:
+- **Required for production:** `ENV=production`, strong `JWT_SECRET`, `ALLOWED_ORIGINS`, `DATABASE_URL`, `OWNER_EMAIL`.
+- **Optional Terminal data keys:** `FINNHUB_API_KEY`, `TWELVEDATA_API_KEY`, `ALPHAVANTAGE_API_KEY`, `COINGECKO_API_KEY`.
+- **Optional free LLM keys:** `GEMINI_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, `NVIDIA_API_KEY`, `HF_API_KEY` (`MISTRAL_ALLOWED=false` by default).
+- **Frontend (`frontend/.env.local`):** `NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1` and `NEXT_PUBLIC_SITE_URL=http://localhost:3000`.
+
+### 2. Start Locally
 ```powershell
 npm run dev
 ```
-This launches the FastAPI backend on `http://localhost:8000` and the Next.js frontend on `http://localhost:3000`.
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:8000` (Swagger docs at `/api/docs` in dev)
 
-### Step 3: Run Verification Checks
+### 3. Promote an Owner/Admin Account
 ```powershell
-# Backend tests
 cd backend
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m app.scripts.make_admin your-email@example.com
+```
 
-# Frontend TypeScript, Lint & Production Build
+### 4. Run Tests & Builds
+```powershell
+# Backend test suite
+cd backend
+.\.venv\Scripts\pytest.exe -q
+
+# Frontend lint, TypeScript & production build
 cd frontend
-npx tsc --noEmit
 npm run lint
+npx tsc --noEmit
 npm run build
 ```
 
 ---
 
-## 10. Deployment Guide (Vercel + Free Python Host)
+## 10. Deployment Guide (Vercel + Render Free Tier)
 
-1. **Frontend on Vercel:**
-   - Import this GitHub repository into Vercel and set **Root Directory** to `frontend`.
-   - Set environment variables in Vercel Project Settings: `NEXT_PUBLIC_API_URL` (pointing to your backend `/api/v1`) and `NEXT_PUBLIC_SITE_URL` (your Vercel domain).
-2. **Backend on Render (or any Python host):**
-   - Deploy `backend/` using Python + `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-   - Configure production secrets (`ENV=production`, strong `JWT_SECRET`, `ALLOWED_ORIGINS`, optional database URL, and optional free AI keys) strictly inside your host's private Environment panel.
+1. **Frontend (Vercel):** Set **Root Directory** to `frontend`; configure `NEXT_PUBLIC_API_URL` (Render backend `/api/v1`) and `NEXT_PUBLIC_SITE_URL` (Vercel domain).
+2. **Backend (Render):** Deploy `backend/` with `uvicorn app.main:app --host 0.0.0.0 --port $PORT`; set `ENV=production`, `ENABLE_SCHEDULER=false`, strong `JWT_SECRET`, `ALLOWED_ORIGINS`, `ADMIN_ALLOWED_ORIGINS`, `DATABASE_URL` (Supabase/Neon Postgres), `OWNER_EMAIL`, and optional data/LLM keys in Render's Environment panel.
+3. **Never commit** `.env`, `.env.local`, `*.db`, or real API keys to git.

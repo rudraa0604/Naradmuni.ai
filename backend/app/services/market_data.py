@@ -100,6 +100,10 @@ _nse_blocked_until: float = 0.0
 
 def _get_key_lock(key: str) -> threading.Lock:
     with _cache_lock:
+        if len(_inflight_locks) > 400:
+            idle_keys = [k for k, lk in _inflight_locks.items() if not lk.locked()]
+            for k in idle_keys[:200]:
+                _inflight_locks.pop(k, None)
         lock = _inflight_locks.get(key)
         if lock is None:
             lock = threading.Lock()

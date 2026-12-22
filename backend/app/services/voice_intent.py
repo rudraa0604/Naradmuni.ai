@@ -113,6 +113,7 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
         for k in (
             "gainer", "badh raha", "badh rahe", "top gainers", "up today",
             "sabse zyada badh", "upar ja raha", "tezi mein", "बढ़ रहा", "तेज़ी में",
+            "गेनर", "गेनर्स", "बढ़त वाले", "सबसे ज्यादा बढ़", "सबसे अधिक बढ़",
         )
     ):
         return ParsedVoiceIntent(intent="market_gainers", language=lang)  # type: ignore[arg-type]
@@ -122,6 +123,7 @@ def rule_parse_intent(transcript: str) -> ParsedVoiceIntent:
         for k in (
             "loser", "gir raha", "gir rahe", "top losers", "down today",
             "sabse zyada gir", "niche ja raha", "गिर रहा", "मंदी में",
+            "लूज़र", "लूजर", "लूजर्स", "गिरावट वाले", "सबसे ज्यादा गिर", "सबसे अधिक गिर",
         )
     ):
         return ParsedVoiceIntent(intent="market_losers", language=lang)  # type: ignore[arg-type]

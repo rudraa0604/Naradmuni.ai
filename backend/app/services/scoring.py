@@ -234,7 +234,7 @@ def compute_score(
     elif beat_count == 0 and valid_bts:
         risk_factors.append("None of the 4 tested strategies beat buy-and-hold in the recent test period.")
 
-    total_score = _clamp(tech_score + fund_score + news_score + bt_score, 0, 100)
+    total_score = 0 if available_inputs == 0 else _clamp(tech_score + fund_score + news_score + bt_score, 0, 100)
     coverage_pct = round((available_inputs / total_inputs) * 100.0, 1)
 
     if coverage_pct < 60.0:

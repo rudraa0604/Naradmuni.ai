@@ -119,11 +119,12 @@ def search_symbols(query: str, limit: int = 10) -> tuple[list[tuple[SymbolEntry,
         others = _fuzzy_rank(q, entries, exclude_symbol=exact.symbol, limit=limit - 1)
         return [(exact, 100.0), *others], False
 
-    # 2. Exact symbol hit (with or without .NS)
-    for candidate_sym in (q_upper, f"{q_upper}.NS", f"{q_upper}.BO"):
+    # 2. Exact symbol hit (with or without .NS/.BO)
+    q_base = q_upper.removesuffix(".NS").removesuffix(".BO")
+    for candidate_sym in (q_upper, q_base, f"{q_base}.NS", f"{q_base}.BO"):
         if candidate_sym in by_sym:
             exact = by_sym[candidate_sym]
-            others = _fuzzy_rank(q, entries, exclude_symbol=exact.symbol, limit=limit - 1)
+            others = _fuzzy_rank(q_base, entries, exclude_symbol=exact.symbol, limit=limit - 1)
             return [(exact, 100.0), *others], False
 
     # 2b. Exact company name hit (so "Bank of India" never gets flagged ambiguous by "Central Bank of India")
@@ -192,7 +193,7 @@ def _fuzzy_rank(
         if alias_scores and entry.symbol in alias_scores:
             score = max(score, alias_scores[entry.symbol])
 
-        if score >= 55.0:
+        if score >= 72.0:
             scored.append((entry, round(min(score, 100.0), 1)))
 
     scored.sort(key=lambda item: (-item[1], item[0].name))

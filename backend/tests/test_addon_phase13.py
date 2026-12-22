@@ -215,7 +215,7 @@ def test_crosscheck_disagreement_lowers_confidence() -> None:
 
 
 def test_price_mismatch_warning_and_data_quality() -> None:
-    idx = pd.date_range("2026-12-10", periods=5, freq="B", tz="Asia/Kolkata")
+    idx = pd.date_range(end=pd.Timestamp.now(tz="Asia/Kolkata").normalize(), periods=5, freq="B")
     df = pd.DataFrame(
         {
             "Open": [100.0] * 5,
@@ -228,9 +228,10 @@ def test_price_mismatch_warning_and_data_quality() -> None:
     )
     info = {"currentPrice": 100.0, "previousClose": 99.0, "marketCap": 1000000000}
 
+    now_iso = market_data.ist_now_iso()
     with (
-        patch.object(market_data, "_download_history_sync", return_value=(df, "2026-12-17T12:00:00+05:30")),
-        patch.object(market_data, "_fetch_info_sync", return_value=(info, "2026-12-17T12:00:00+05:30")),
+        patch.object(market_data, "_download_history_sync", return_value=(df, now_iso)),
+        patch.object(market_data, "_fetch_info_sync", return_value=(info, now_iso)),
         patch.object(market_data, "_fetch_nse_price_sync", return_value=105.0),
     ):
         market_data._quote_cache.clear()
