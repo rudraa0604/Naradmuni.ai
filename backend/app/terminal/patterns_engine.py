@@ -33,6 +33,16 @@ def _trend_context(direction: str, close_val: float, ema20: float | None, adx: f
     return "with trend" if direction == trend_dir else "against trend"
 
 
+MAJOR_REVERSAL_CANDLES = {
+    "Hammer",
+    "Shooting Star",
+    "Bullish Engulfing",
+    "Bearish Engulfing",
+    "Morning Star",
+    "Evening Star",
+}
+
+
 def _make_candle_detection(
     *,
     timestamp: str,
@@ -60,6 +70,8 @@ def _make_candle_detection(
     else:
         status = "confirmed"
 
+    is_major = pattern in MAJOR_REVERSAL_CANDLES and status != "invalidated"
+
     return {
         "type": "candlestick",
         "timestamp": timestamp,
@@ -68,6 +80,8 @@ def _make_candle_detection(
         "candle_count": candle_count,
         "direction": direction,  # bullish | bearish | neutral
         "status": status,
+        "is_major": is_major,
+        "impact": "high" if is_major else "standard",
         "price": round(price, 4),
         "invalidation": round(invalidation, 4),
         "rule": rule,

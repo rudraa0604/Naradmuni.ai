@@ -725,9 +725,32 @@ export default function TerminalPage() {
       }
     }
     if (showPatternMarkers && patternData?.candlestick_patterns?.length) {
-      for (const cs of patternData.candlestick_patterns.slice(-25)) {
+      // Strictly show ONLY major high-impact reversal candles (Hammer, Shooting Star, Engulfing, Morning/Evening Star)
+      // Spaced at least 6 bars apart, max 6 labels, skipping invalidated/minor noise candles (e.g. Marubozu, Black Crows).
+      const MAJOR_LABELS: Record<string, string> = {
+        Hammer: "Hammer",
+        "Shooting Star": "Shooting Star",
+        "Bullish Engulfing": "Bull Engulf",
+        "Bearish Engulfing": "Bear Engulf",
+        "Morning Star": "Morning Star",
+        "Evening Star": "Evening Star",
+      };
+      const candidates = [...patternData.candlestick_patterns]
+        .filter((cs) => (cs.is_major ?? Boolean(MAJOR_LABELS[cs.pattern])) && cs.status !== "invalidated" && Boolean(MAJOR_LABELS[cs.pattern]))
+        .reverse();
+      const kept: typeof candidates = [];
+      for (const cs of candidates) {
+        if (kept.length >= 6) break;
+        const idx = typeof cs.index === "number" ? cs.index : null;
+        if (idx !== null && kept.some((k) => typeof k.index === "number" && Math.abs(k.index - idx) < 6)) {
+          continue;
+        }
+        kept.push(cs);
+      }
+      for (const cs of kept.reverse()) {
         const isDev = cs.status === "developing";
         const arrow = cs.direction === "bullish" ? "▲" : cs.direction === "bearish" ? "▼" : "–";
+        const shortName = MAJOR_LABELS[cs.pattern] || cs.pattern;
         out.push({
           timestamp: cs.timestamp,
           position: cs.direction === "bullish" ? "belowBar" : "aboveBar",
@@ -739,7 +762,7 @@ export default function TerminalPage() {
             ? "#F87171"
             : "#94A3B8",
           shape: cs.direction === "bullish" ? "arrowUp" : cs.direction === "bearish" ? "arrowDown" : "circle",
-          text: `${arrow} ${cs.pattern}${isDev ? " (dev)" : ""}`,
+          text: `${arrow} ${shortName}${isDev ? " (dev)" : ""}`,
         });
       }
     }
@@ -1062,7 +1085,7 @@ export default function TerminalPage() {
             type="button"
             onClick={() => setShowPatternMarkers((v) => !v)}
             aria-pressed={showPatternMarkers}
-            title="Show or hide candlestick pattern names on chart"
+            title="Show or hide only major reversal candle names (Hammer, Shooting Star, Engulfing, Morning/Evening Star) on chart"
             className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition xl:h-9 xl:px-2.5 ${
               showPatternMarkers
                 ? "border-[#34D399]/50 bg-[#34D399]/10 text-[#34D399]"
@@ -1070,7 +1093,7 @@ export default function TerminalPage() {
             }`}
           >
             <CandlestickChart className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Patterns</span>
+            <span>Key Candles</span>
           </button>
 
           <button
