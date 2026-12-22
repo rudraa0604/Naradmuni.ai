@@ -80,26 +80,38 @@ def _ensure_users_role_column() -> None:
             )
 
 
+RLS_TABLES: tuple[str, ...] = (
+    "users",
+    "voiceprints",
+    "watchlist",
+    "llm_usage",
+    "feature_flags",
+    "audit_logs",
+    "drawings",
+    "alerts_log",
+    "backtest_jobs",
+    "backtest_results",
+    "ipo_records",
+    "paper_wallets",
+    "paper_wallet_archives",
+    "paper_orders",
+    "paper_positions",
+    "paper_trades",
+    "paper_journal_entries",
+)
+
+
 def _enable_postgres_rls() -> None:
+    """Enable Row-Level Security on ALL tables in Postgres `public` schema.
+
+    Blocks unauthorized public PostgREST (anon/authenticated) access on Supabase while
+    keeping the FastAPI backend (privileged `postgres` role with BYPASSRLS) unaffected.
+    """
     if engine.dialect.name != "postgresql":
         return
     with engine.begin() as conn:
-        for table_name in (
-            "feature_flags",
-            "audit_logs",
-            "drawings",
-            "alerts_log",
-            "backtest_jobs",
-            "backtest_results",
-            "ipo_records",
-            "paper_wallets",
-            "paper_wallet_archives",
-            "paper_orders",
-            "paper_positions",
-            "paper_trades",
-            "paper_journal_entries",
-        ):
-            conn.execute(text(f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY"))
+        for table_name in RLS_TABLES:
+            conn.execute(text(f'ALTER TABLE IF EXISTS public."{table_name}" ENABLE ROW LEVEL SECURITY'))
 
 
 def init_db() -> None:
