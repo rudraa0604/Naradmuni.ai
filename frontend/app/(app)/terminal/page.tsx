@@ -364,6 +364,8 @@ export default function TerminalPage() {
             id: Number(p.id),
             symbol: String(p.symbol || "").toUpperCase(),
             qty: Number(p.qty || 0),
+            lot_size: Number(p.lot_size || 1),
+            instrument_type: String(p.instrument_type || "EQ"),
             avg_price: Number(p.avg_price || 0),
             currency: paperScope === "CRYPTO_LIVE" ? "USDT" : "INR",
             realized_pnl: Number(p.realized_pnl || 0),

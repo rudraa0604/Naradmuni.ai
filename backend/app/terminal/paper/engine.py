@@ -19,6 +19,7 @@ from app.models.terminal import AuditLog
 from app.models.user import User
 from app.terminal.paper.adapters import PaperQuote, REPLAY_MIN_AGE_DAYS
 from app.terminal.paper.charges import apply_slippage, compute_charges
+from app.terminal.paper.lots import margin_rate_for_instrument, resolve_contract_terms
 
 Q4 = Decimal("0.0001")
 Q2 = Decimal("0.01")
@@ -131,6 +132,7 @@ def _execute_fill_in_tx(
     fill_px = apply_slippage(raw_price, order.side, market_scope=order.market_scope)
     effective_qty = order.qty * Decimal(order.lot_size)
     gross = (fill_px * effective_qty).quantize(Q4, rounding=ROUND_HALF_UP)
+    margin_rate = margin_rate_for_instrument(order.instrument_type)
     charges_total, breakdown = compute_charges(
         gross,
         order.side,
@@ -147,10 +149,12 @@ def _execute_fill_in_tx(
 
     realized = Decimal("0")
     if order.side == "BUY":
-        net_cost = (gross + charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
+        margin_required = (gross * margin_rate).quantize(Q4, rounding=ROUND_HALF_UP)
+        net_cost = (margin_required + charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
         if Decimal(str(wallet.balance)) < net_cost:
             order.status = "REJECTED"
-            order.reject_reason = f"Insufficient balance ({wallet.balance} {wallet.currency} < {net_cost} required)."
+            label = "margin" if margin_rate < Decimal("1") else "balance"
+            order.reject_reason = f"Insufficient {label} ({wallet.balance} {wallet.currency} < {net_cost} required)."
             raise PaperTradingError(order.reject_reason, status_code=400)
         wallet.balance = (Decimal(str(wallet.balance)) - net_cost).quantize(Q4, rounding=ROUND_HALF_UP)
         if pos is None:
@@ -173,6 +177,8 @@ def _execute_fill_in_tx(
             prev_avg = Decimal(str(pos.avg_price))
             new_qty = prev_qty + order.qty
             new_avg = ((prev_qty * prev_avg) + (order.qty * fill_px)) / new_qty if new_qty > 0 else Decimal("0")
+            pos.lot_size = order.lot_size
+            pos.instrument_type = order.instrument_type
             pos.qty = new_qty
             pos.avg_price = new_avg.quantize(Q4, rounding=ROUND_HALF_UP)
         net_val = -net_cost
@@ -184,8 +190,13 @@ def _execute_fill_in_tx(
             order.reject_reason = f"Insufficient holdings ({cur_qty} < {order.qty}). Short selling is disabled in v1."
             raise PaperTradingError(order.reject_reason, status_code=400)
         avg_cost = Decimal(str(pos.avg_price))
-        realized = ((fill_px - avg_cost) * effective_qty - charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
-        proceeds = (gross - charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
+        gross_pnl = (fill_px - avg_cost) * effective_qty
+        realized = (gross_pnl - charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
+        if margin_rate < Decimal("1"):
+            entry_margin = (avg_cost * effective_qty * margin_rate).quantize(Q4, rounding=ROUND_HALF_UP)
+            proceeds = (entry_margin + gross_pnl - charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
+        else:
+            proceeds = (gross - charges_total).quantize(Q4, rounding=ROUND_HALF_UP)
         wallet.balance = (Decimal(str(wallet.balance)) + proceeds).quantize(Q4, rounding=ROUND_HALF_UP)
         pos.qty = cur_qty - order.qty
         pos.realized_pnl = (Decimal(str(pos.realized_pnl)) + realized).quantize(Q4, rounding=ROUND_HALF_UP)
@@ -278,14 +289,22 @@ def place_paper_order(
     enforce_market_access(user, market_scope)
     if qty <= Decimal("0"):
         raise PaperTradingError("Quantity must be greater than zero.", status_code=422)
+
+    # Enforce official NSE/BSE index lot sizes (NIFTY=65, BANKNIFTY=30, FINNIFTY=60, MIDCPNIFTY=120, SENSEX=20).
+    # Spot index orders automatically become lot-wise Futures (`FUT`) contracts with 12.5% virtual margin.
+    instrument_type, lot_size, margin_rate = resolve_contract_terms(
+        symbol, instrument_type, lot_size, market_scope
+    )
+    if instrument_type in ("OPT", "FUT") and qty != qty.to_integral_value():
+        raise PaperTradingError(
+            f"F&O contracts ({symbol.upper()}) must be traded in whole lots (1 lot = {lot_size} qty).",
+            status_code=422,
+        )
     if instrument_type == "OPT":
         if symbol.split("-")[0] not in ("NIFTY", "BANKNIFTY", "SENSEX") and not any(
-            x in symbol.upper() for x in ("NIFTY", "BANKNIFTY", "SENSEX")
+            x in symbol.upper() for x in ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX")
         ):
-            raise PaperTradingError("Paper options v1 supports NIFTY, BANKNIFTY, and SENSEX only.", status_code=422)
-        if side == "SELL":
-            # Only allow exiting an existing option position (no writing/shorting)
-            pass
+            raise PaperTradingError("Paper options v1 supports NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, and SENSEX.", status_code=422)
 
     # Idempotency check (prevents double fills on retry/double-click)
     existing = (
@@ -317,10 +336,12 @@ def place_paper_order(
     else:
         eff_qty = qty * Decimal(lot_size)
         est_gross = est_px * eff_qty
+        est_margin = (est_gross * margin_rate).quantize(Q4, rounding=ROUND_HALF_UP)
         est_charges, _ = compute_charges(est_gross, "BUY", market_scope=market_scope, instrument_type=instrument_type)
-        if Decimal(str(wallet.balance)) < est_gross + est_charges:
+        if Decimal(str(wallet.balance)) < est_margin + est_charges:
+            label = "margin" if margin_rate < Decimal("1") else "balance"
             raise PaperTradingError(
-                f"Insufficient balance ({wallet.balance} {wallet.currency}).",
+                f"Insufficient {label} ({wallet.balance} {wallet.currency} < {(est_margin + est_charges).quantize(Q2)} required).",
                 status_code=400,
             )
 
@@ -682,6 +703,11 @@ def serialize_order(o: PaperOrder) -> dict[str, Any]:
 
 
 def serialize_position(p: PaperPosition) -> dict[str, Any]:
+    lot = max(1, int(p.lot_size or 1))
+    qty_d = Decimal(str(p.qty))
+    avg_d = Decimal(str(p.avg_price))
+    m_rate = margin_rate_for_instrument(p.instrument_type)
+    margin_used = (qty_d * Decimal(lot) * avg_d * m_rate).quantize(Q2, rounding=ROUND_HALF_UP)
     return {
         "id": p.id,
         "symbol": p.symbol,
@@ -689,9 +715,11 @@ def serialize_position(p: PaperPosition) -> dict[str, Any]:
         "option_type": p.option_type,
         "strike": float(p.strike) if p.strike is not None else None,
         "expiry": p.expiry.isoformat() if p.expiry else None,
-        "lot_size": p.lot_size,
-        "qty": float(p.qty),
-        "avg_price": float(Decimal(str(p.avg_price)).quantize(Q2, rounding=ROUND_HALF_UP)),
+        "lot_size": lot,
+        "qty": float(qty_d),
+        "total_units": float((qty_d * Decimal(lot)).quantize(Q4)),
+        "margin_used": float(margin_used),
+        "avg_price": float(avg_d.quantize(Q2, rounding=ROUND_HALF_UP)),
         "realized_pnl": float(Decimal(str(p.realized_pnl)).quantize(Q2, rounding=ROUND_HALF_UP)),
     }
 

@@ -16,6 +16,7 @@ from app.models.paper import PaperJournalEntry, PaperOrder, PaperPosition, Paper
 from app.models.user import User
 from app.terminal.core.origin import verify_cookie_origin
 from app.terminal.paper.adapters import PaperQuote, paper_router
+from app.terminal.paper.lots import public_lot_sizes_table, resolve_contract_terms
 from app.terminal.paper.engine import (
     PaperTradingError,
     cancel_paper_order,
@@ -48,7 +49,7 @@ class PlaceOrderRequest(BaseModel):
     limit_price: float | None = Field(default=None, gt=0)
     trigger_price: float | None = Field(default=None, gt=0)
     oco_group_id: str | None = Field(default=None, max_length=64)
-    instrument_type: Literal["EQ", "OPT"] = "EQ"
+    instrument_type: Literal["EQ", "FUT", "OPT"] = "EQ"
     option_type: Literal["CE", "PE"] | None = None
     strike: float | None = Field(default=None, gt=0)
     expiry: date | None = None
@@ -107,6 +108,13 @@ async def post_reset_wallet(
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
+@router.get("/lot-sizes")
+@limiter.limit("60/minute")
+async def get_paper_lot_sizes(request: Request) -> dict[str, Any]:
+    """Return official NSE/BSE index derivatives lot sizes (Jan 2026 contract cycle)."""
+    return {"items": public_lot_sizes_table()}
+
+
 @router.get("/quote")
 @limiter.limit("60/minute")
 async def get_paper_quote(
@@ -152,6 +160,7 @@ async def get_paper_quote(
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
+    inst_type, lot_size, m_rate = resolve_contract_terms(sym, "EQ", 1, market_scope)
     return {
         "symbol": q.symbol,
         "price": float(q.price),
@@ -159,6 +168,9 @@ async def get_paper_quote(
         "data_state": q.data_state,
         "as_of": q.as_of.isoformat(),
         "currency": q.currency,
+        "instrument_type": inst_type,
+        "lot_size": lot_size,
+        "margin_rate": float(m_rate),
     }
 
 

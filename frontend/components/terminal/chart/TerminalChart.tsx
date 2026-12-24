@@ -479,14 +479,17 @@ export function TerminalChart({
     if (!paperPositions.length) return;
     for (const pos of paperPositions) {
       if (!Number.isFinite(pos.avg_price) || pos.avg_price <= 0 || pos.qty <= 0) continue;
+      const lot = Math.max(1, pos.lot_size || 1);
+      const totalUnits = pos.qty * lot;
       const hasLive = latestPrice !== null && Number.isFinite(latestPrice);
-      const pnl = hasLive ? (latestPrice - pos.avg_price) * pos.qty : 0;
+      const pnl = hasLive ? (latestPrice - pos.avg_price) * totalUnits : 0;
       const pct = hasLive ? ((latestPrice - pos.avg_price) / pos.avg_price) * 100 : 0;
       const isProfit = pnl >= 0;
       const sign = isProfit ? "+" : "";
+      const qtyLbl = lot > 1 ? `${pos.qty}L (${totalUnits})` : `${pos.qty}`;
       const title = hasLive
-        ? `BUY ${pos.qty} | P&L ${sign}${pnl.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
-        : `BUY ${pos.qty} @ ${pos.avg_price.toFixed(2)}`;
+        ? `BUY ${qtyLbl} | P&L ${sign}${pnl.toFixed(2)} (${sign}${pct.toFixed(2)}%)`
+        : `BUY ${qtyLbl} @ ${pos.avg_price.toFixed(2)}`;
       try {
         const line = series.createPriceLine({
           price: pos.avg_price,
@@ -819,13 +822,16 @@ export function TerminalChart({
             )}
 
             {paperPositions.map((pos) => {
+              const lot = Math.max(1, pos.lot_size || 1);
+              const totalUnits = pos.qty * lot;
               const hasLive = latestPrice !== null && Number.isFinite(latestPrice);
-              const pnl = hasLive ? (latestPrice - pos.avg_price) * pos.qty : 0;
+              const pnl = hasLive ? (latestPrice - pos.avg_price) * totalUnits : 0;
               const pct = hasLive ? ((latestPrice - pos.avg_price) / pos.avg_price) * 100 : 0;
               const isProfit = pnl >= 0;
               const sign = isProfit ? "+" : "";
               const symCur = pos.currency === "INR" ? "₹" : "";
               const sufCur = pos.currency !== "INR" ? ` ${pos.currency}` : "";
+              const qtyLabel = lot > 1 ? `${pos.qty} ${pos.qty === 1 ? "lot" : "lots"} (${totalUnits} qty)` : `${pos.qty}`;
               return (
                 <div
                   key={pos.id}
@@ -836,7 +842,7 @@ export function TerminalChart({
                   }`}
                 >
                   <span className="text-white">
-                    BUY {pos.qty} @ {symCur}
+                    BUY {qtyLabel} @ {symCur}
                     {pos.avg_price.toFixed(2)}
                     {sufCur}
                   </span>

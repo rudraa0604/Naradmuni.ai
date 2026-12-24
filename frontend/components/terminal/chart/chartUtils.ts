@@ -57,6 +57,8 @@ export interface ChartPaperPosition {
   id: number;
   symbol: string;
   qty: number;
+  lot_size?: number;
+  instrument_type?: string;
   avg_price: number;
   currency: string;
   realized_pnl?: number;

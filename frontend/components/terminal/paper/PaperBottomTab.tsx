@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { RefreshCw, RotateCcw, Trash2, XCircle } from "lucide-react";
+import { ExternalLink, RefreshCw, RotateCcw, Trash2, XCircle } from "lucide-react";
 import type { PaperMarketScope } from "./PaperOrderPanel";
+import { formatQtyWithLots } from "./lotSizes";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 
@@ -100,9 +101,11 @@ export function PaperBottomTab({
       const qty = Number(p.qty || 0);
       const avg = Number(p.avg_price || 0);
       const lot = Math.max(1, Number(p.lot_size || 1));
+      const instType = String(p.instrument_type || "EQ");
       const useLive = liveSymbol && livePrice && sym === liveSymbol.toUpperCase();
       const curPx = useLive ? livePrice : quoteMap[sym] ?? null;
       const mktVal = curPx !== null ? curPx * qty * lot : avg * qty * lot;
+      const marginUsed = Number(p.margin_used || (instType === "FUT" ? avg * qty * lot * 0.125 : mktVal));
       const unrealized = curPx !== null ? (curPx - avg) * qty * lot : 0;
       const unrlPct = curPx !== null && avg > 0 ? ((curPx - avg) / avg) * 100 : 0;
       return {
@@ -112,6 +115,8 @@ export function PaperBottomTab({
         qty,
         avg,
         lot,
+        instType,
+        marginUsed,
         curPx,
         mktVal,
         unrealized,
@@ -140,7 +145,7 @@ export function PaperBottomTab({
     );
   }
 
-  const handleClosePosition = async (posId: number, sym: string, qty: number) => {
+  const handleClosePosition = async (posId: number, sym: string, qty: number, instType = "EQ", lotSize = 1) => {
     setClosingId(posId);
     setMsg(null);
     setErrMsg(null);
@@ -156,7 +161,8 @@ export function PaperBottomTab({
           side: "SELL",
           order_type: "MARKET",
           qty,
-          instrument_type: "EQ",
+          instrument_type: instType,
+          lot_size: lotSize,
         }),
       });
       const d = await r.json();
@@ -241,6 +247,12 @@ export function PaperBottomTab({
         <div className="flex items-center gap-1.5">
           {errMsg && <span className="text-[10px] text-[#F87171]">{errMsg}</span>}
           {msg && <span className="text-[10px] text-[#34D399]">{msg}</span>}
+          <Link
+            href="/paper"
+            className="inline-flex h-7 items-center gap-1 rounded border border-[#F5B942]/50 bg-[#F5B942]/10 px-2 text-[10px] font-bold text-[#F5B942] hover:bg-[#F5B942]/20"
+          >
+            <ExternalLink className="h-3 w-3" /> Full Panel
+          </Link>
           <button type="button" onClick={() => void loadAll()} className="inline-flex h-7 items-center gap-1 rounded border border-slate-700 px-2 text-[10px] hover:bg-slate-800">
             <RefreshCw className="h-3 w-3" /> Refresh
           </button>
@@ -285,8 +297,15 @@ export function PaperBottomTab({
                   const sign = up ? "+" : "";
                   return (
                     <tr key={id} className="border-b border-slate-800/60">
-                      <td className="py-1.5 pr-3 font-semibold text-white">{p.sym}</td>
-                      <td className="py-1.5 pr-3">{p.qty}</td>
+                      <td className="py-1.5 pr-3 font-semibold text-white">
+                        {p.sym}
+                        {p.instType !== "EQ" && (
+                          <span className="ml-1 rounded bg-[#F5B942]/15 px-1 py-0.5 text-[9px] text-[#F5B942]">
+                            {p.instType}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3">{formatQtyWithLots(p.qty, p.lot, p.instType)}</td>
                       <td className="py-1.5 pr-3">{p.avg.toFixed(2)}</td>
                       <td className="py-1.5 pr-3 text-slate-200">
                         {p.curPx !== null ? p.curPx.toFixed(2) : "—"}
@@ -303,7 +322,7 @@ export function PaperBottomTab({
                         <button
                           type="button"
                           disabled={closingId === id}
-                          onClick={() => void handleClosePosition(id, p.sym, p.qty)}
+                          onClick={() => void handleClosePosition(id, p.sym, p.qty, p.instType, p.lot)}
                           className="inline-flex items-center gap-1 rounded border border-[#F87171]/50 bg-[#F87171]/15 px-2 py-0.5 text-[10px] font-bold text-[#F87171] hover:bg-[#F87171] hover:text-[#0B1220] disabled:opacity-45"
                         >
                           <XCircle className="h-3 w-3" />

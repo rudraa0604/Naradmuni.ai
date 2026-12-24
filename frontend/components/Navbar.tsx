@@ -50,6 +50,7 @@ export function Navbar() {
     "/watchlist": { en: "Saved Watchlist", hi: "सेव्ड वॉचलिस्ट" },
     "/ipo": { en: "IPO Tracker", hi: "आईपीओ ट्रैकर" },
     "/granth": { en: "Naradmuni Granth", hi: "नारदमुनि ग्रंथ" },
+    "/paper": { en: "Paper Trading Hub", hi: "पेपर ट्रेडिंग पैनल" },
     "/login": { en: "Account & Voice", hi: "अकाउंट व वॉइस" },
     "/register": { en: "Create Account", hi: "नया अकाउंट" },
     "/privacy": { en: "Privacy Policy", hi: "गोपनीयता नीति" },

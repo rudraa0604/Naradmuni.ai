@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, RefreshCw, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, RefreshCw, X } from "lucide-react";
+import { findIndexLotMeta } from "./lotSizes";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
 
@@ -15,6 +16,9 @@ interface PaperQuoteDTO {
   data_state: "LIVE" | "DELAYED" | "REPLAY";
   as_of: string;
   currency: string;
+  instrument_type?: "EQ" | "FUT" | "OPT";
+  lot_size?: number;
+  margin_rate?: number;
 }
 
 interface PaperOrderPanelProps {
@@ -111,19 +115,40 @@ export function PaperOrderPanel({
 
   if (!open) return null;
 
-  const isOptAllowed =
-    marketScope !== "CRYPTO_LIVE" &&
-    (symbol.toUpperCase().includes("NIFTY") || symbol.toUpperCase().includes("SENSEX"));
+  const indexLot = marketScope !== "CRYPTO_LIVE" ? findIndexLotMeta(symbol) : null;
+  const isOptAllowed = Boolean(indexLot);
+  const effInstrumentType: "EQ" | "FUT" | "OPT" =
+    isOptAllowed && instrumentType === "OPT"
+      ? "OPT"
+      : indexLot
+      ? "FUT"
+      : "EQ";
+  const effLotSize =
+    marketScope === "CRYPTO_LIVE"
+      ? 1
+      : effInstrumentType === "OPT"
+      ? Math.max(1, Number(lotSize) || indexLot?.lotSize || quote?.lot_size || 1)
+      : indexLot
+      ? quote?.lot_size || indexLot.lotSize
+      : 1;
+  const isLotMode = effLotSize > 1 || effInstrumentType === "FUT" || effInstrumentType === "OPT";
+  const effMarginRate =
+    effInstrumentType === "FUT"
+      ? quote?.margin_rate ?? indexLot?.marginRate ?? 0.125
+      : 1;
 
   const refPrice = quote?.price ?? 0;
   const qtyNum = Number(qty) || 0;
-  const estOrderValue = refPrice > 0 && qtyNum > 0 ? refPrice * qtyNum : null;
+  const totalUnits = qtyNum * effLotSize;
+  const estNotional = refPrice > 0 && qtyNum > 0 ? refPrice * totalUnits : null;
+  const estMarginRequired = estNotional !== null ? estNotional * effMarginRate : null;
 
   const applyBuySizePct = (pct: number) => {
     if (!walletBalance || refPrice <= 0) return;
     // Leave 1% cushion for virtual brokerage/STT/slippage
     const budget = walletBalance * pct * 0.99;
-    const raw = budget / refPrice;
+    const perUnitCost = refPrice * effLotSize * effMarginRate;
+    const raw = budget / perUnitCost;
     const val = marketScope === "CRYPTO_LIVE" ? Number(raw.toFixed(4)) : Math.floor(raw);
     if (val > 0) setQty(String(val));
   };
@@ -149,8 +174,9 @@ export function PaperOrderPanel({
         symbol,
         side,
         order_type: orderType,
-        qty: Number(qty),
-        instrument_type: isOptAllowed && instrumentType === "OPT" ? "OPT" : "EQ",
+        qty: isLotMode ? Math.max(1, Math.floor(Number(qty) || 1)) : Number(qty),
+        instrument_type: effInstrumentType,
+        lot_size: effLotSize,
       };
       if (orderType === "LIMIT" || orderType === "SL") {
         if (limitPrice) body.limit_price = Number(limitPrice);
@@ -269,7 +295,12 @@ export function PaperOrderPanel({
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 px-3">
           <div>
             <h2 className="text-xs font-bold text-[#F5B942]">Paper Order (Virtual Only)</h2>
-            <p className="text-[10px] text-slate-400">Never places real broker orders</p>
+            <Link
+              href="/paper"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#60A5FA] hover:underline"
+            >
+              Open Full Paper Panel <ExternalLink className="h-2.5 w-2.5" />
+            </Link>
           </div>
           <button
             type="button"
@@ -397,13 +428,19 @@ export function PaperOrderPanel({
 
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
                 {isOptAllowed && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button type="button" onClick={() => setInstrumentType("EQ")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "EQ" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
-                      Spot / Equity
-                    </button>
-                    <button type="button" onClick={() => setInstrumentType("OPT")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "OPT" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
-                      Option (CE/PE)
-                    </button>
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={() => setInstrumentType("EQ")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "EQ" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
+                        Index Fut (1 lot = {indexLot?.lotSize})
+                      </button>
+                      <button type="button" onClick={() => setInstrumentType("OPT")} className={`h-7 rounded border text-[10px] font-semibold ${instrumentType === "OPT" ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]" : "border-slate-700 text-slate-400"}`}>
+                        Option (CE/PE)
+                      </button>
+                    </div>
+                    <p className="rounded bg-[#F5B942]/10 px-2 py-1 text-[10px] text-[#F5B942]">
+                      Lot-wise contract: 1 lot = <strong>{effLotSize} qty</strong> ({indexLot?.exchange} Jan 2026 cycle)
+                      {effMarginRate < 1 ? ` · Margin est. ${(effMarginRate * 100).toFixed(1)}%` : ""}
+                    </p>
                   </div>
                 )}
 
@@ -414,7 +451,7 @@ export function PaperOrderPanel({
                       <option value="PE">PE</option>
                     </select>
                     <input type="number" step="any" value={strike} onChange={(e) => setStrike(e.target.value)} placeholder="Strike" className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white" />
-                    <input type="number" value={lotSize} onChange={(e) => setLotSize(e.target.value)} placeholder="Lot" className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white" />
+                    <input type="number" value={lotSize} onChange={(e) => setLotSize(e.target.value)} placeholder={String(indexLot?.lotSize || 65)} className="rounded-lg border border-slate-700 bg-[#131C2E] px-2 py-1.5 text-white" />
                   </div>
                 )}
 
@@ -434,11 +471,12 @@ export function PaperOrderPanel({
 
                 <label className="block">
                   <div className="flex items-center justify-between text-[10px] text-slate-400">
-                    <span>Quantity</span>
-                    {estOrderValue !== null && (
+                    <span>{isLotMode ? `Lots (= ${totalUnits} total qty)` : "Quantity"}</span>
+                    {estMarginRequired !== null && (
                       <span className="tabular-nums text-slate-300">
-                        Est: {quote?.currency === "INR" ? "₹" : ""}
-                        {estOrderValue.toLocaleString(quote?.currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}
+                        {effMarginRate < 1 ? "Margin: " : "Est: "}
+                        {quote?.currency === "INR" ? "₹" : ""}
+                        {estMarginRequired.toLocaleString(quote?.currency === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}
                         {quote?.currency !== "INR" ? ` ${quote?.currency || ""}` : ""}
                       </span>
                     )}
@@ -446,24 +484,39 @@ export function PaperOrderPanel({
                   <input
                     required
                     type="number"
-                    step="any"
-                    min="0.0001"
+                    step={isLotMode ? "1" : "any"}
+                    min={isLotMode ? "1" : "0.0001"}
                     value={qty}
                     onChange={(e) => setQty(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
                   />
-                  <div className="mt-1.5 grid grid-cols-3 gap-1">
+                  {isLotMode && estNotional !== null && (
+                    <p className="mt-0.5 text-[9.5px] text-slate-400 tabular-nums">
+                      Notional value: ₹{estNotional.toLocaleString("en-IN", { maximumFractionDigits: 0 })} ({qtyNum} × {effLotSize} qty)
+                    </p>
+                  )}
+                  <div className="mt-1.5 grid grid-cols-4 gap-1">
                     {side === "BUY" ? (
-                      <>
-                        <button type="button" onClick={() => applyBuySizePct(0.25)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">25%</button>
-                        <button type="button" onClick={() => applyBuySizePct(0.5)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">50%</button>
-                        <button type="button" onClick={() => applyBuySizePct(1)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">Max</button>
-                      </>
+                      isLotMode ? (
+                        [1, 2, 5, 10].map((l) => (
+                          <button key={l} type="button" onClick={() => setQty(String(l))} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">
+                            {l}L
+                          </button>
+                        ))
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => applyBuySizePct(0.25)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">25%</button>
+                          <button type="button" onClick={() => applyBuySizePct(0.5)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">50%</button>
+                          <button type="button" onClick={() => applyBuySizePct(0.75)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">75%</button>
+                          <button type="button" onClick={() => applyBuySizePct(1)} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F5B942]">Max</button>
+                        </>
+                      )
                     ) : (
                       <>
                         <button type="button" onClick={() => applySellSizePct(0.25)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">25%</button>
                         <button type="button" onClick={() => applySellSizePct(0.5)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">50%</button>
-                        <button type="button" onClick={() => applySellSizePct(1)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">Sell All</button>
+                        <button type="button" onClick={() => applySellSizePct(0.75)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">75%</button>
+                        <button type="button" onClick={() => applySellSizePct(1)} disabled={holdingQty <= 0} className="rounded border border-slate-700 py-0.5 text-[10px] text-slate-300 hover:border-[#F87171] disabled:opacity-40">All</button>
                       </>
                     )}
                   </div>
