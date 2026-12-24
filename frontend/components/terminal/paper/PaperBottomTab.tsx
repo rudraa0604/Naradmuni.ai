@@ -18,6 +18,7 @@ interface PaperBottomTabProps {
   livePrice?: number | null;
   onWalletChange?: (balance: number, currency: string) => void;
   onPositionChanged?: () => void;
+  onOpenOrderPanel?: (side: "BUY" | "SELL") => void;
 }
 
 export function PaperBottomTab({
@@ -28,6 +29,7 @@ export function PaperBottomTab({
   livePrice = null,
   onWalletChange,
   onPositionChanged,
+  onOpenOrderPanel,
 }: PaperBottomTabProps) {
   const [subTab, setSubTab] = useState<PaperSubTab>("positions");
   const [positions, setPositions] = useState<Array<Record<string, unknown>>>([]);
@@ -244,9 +246,18 @@ export function PaperBottomTab({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {errMsg && <span className="text-[10px] text-[#F87171]">{errMsg}</span>}
           {msg && <span className="text-[10px] text-[#34D399]">{msg}</span>}
+          {onOpenOrderPanel && (
+            <button
+              type="button"
+              onClick={() => onOpenOrderPanel("BUY")}
+              className="inline-flex h-7 items-center gap-1 rounded border border-[#34D399]/50 bg-[#34D399]/15 px-2 text-[10px] font-bold text-[#34D399] hover:bg-[#34D399] hover:text-[#0B1220]"
+            >
+              Buy / Sell
+            </button>
+          )}
           <Link
             href="/paper"
             className="inline-flex h-7 items-center gap-1 rounded border border-[#F5B942]/50 bg-[#F5B942]/10 px-2 text-[10px] font-bold text-[#F5B942] hover:bg-[#F5B942]/20"

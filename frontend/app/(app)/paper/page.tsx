@@ -2,16 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
+  ArrowLeft,
   ArrowUpRight,
   BarChart3,
   BookOpen,
   CheckCircle2,
   ListOrdered,
+  Moon,
   RefreshCw,
   RotateCcw,
+  Sun,
   Terminal,
   Trash2,
   Wallet,
@@ -68,6 +72,8 @@ function fmtMoney(val: number, currency: string, signed = false): string {
 }
 
 export default function PaperTradingHubPage() {
+  const router = useRouter();
+  const [uiTheme, setUiTheme] = useState<"dark" | "light">("dark");
   const [role, setRole] = useState<string>("loading");
   const [scope, setScope] = useState<Scope>("IN_REPLAY");
   const [inLiveAllowed, setInLiveAllowed] = useState(false);
@@ -98,8 +104,112 @@ export default function PaperTradingHubPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  const isDark = uiTheme === "dark";
   const signedIn = role !== "anonymous" && role !== "loading";
   const curLabel = scope === "CRYPTO_LIVE" ? "USDT" : "INR";
+
+  // Theme tokens matching /terminal in dark mode and a crisp high-contrast day mode
+  const th = isDark
+    ? {
+        page: "bg-[#0B1220] text-slate-100",
+        header: "border-slate-800 bg-[#0F172A]",
+        card: "border-slate-800 bg-[#0F172A]",
+        well: "border-slate-700 bg-[#131C2E]",
+        subWell: "border-slate-800 bg-[#0B1220]",
+        input: "border-slate-700 bg-[#131C2E] text-white placeholder:text-slate-400",
+        textMain: "text-white",
+        textBody: "text-slate-200",
+        textMuted: "text-slate-400",
+        textSubtle: "text-slate-500",
+        borderSoft: "border-slate-800",
+        borderRow: "border-slate-800/60",
+        rowHover: "hover:bg-slate-800/30",
+        btnGhost: "border-slate-700 bg-[#131C2E] text-slate-200 hover:bg-slate-800",
+        btnTabIdle: "bg-[#131C2E] text-slate-300 hover:bg-slate-800",
+        goldText: "text-[#F5B942]",
+        goldBadge: "border-[#F5B942]/35 bg-[#F5B942]/10 text-[#F5B942]",
+        goldPillIdle: "border-slate-700 bg-[#131C2E] text-slate-200 hover:border-[#F5B942]/50",
+        goldPillActive: "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]",
+        greenText: "text-[#34D399]",
+        redText: "text-[#F87171]",
+        blueBadge: "border-[#60A5FA]/40 bg-[#60A5FA]/15 text-[#60A5FA]",
+        liveBadge: "border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]",
+        okBox: "border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]",
+        errBox: "border-[#F87171]/40 bg-[#F87171]/10 text-[#F87171]",
+        stockIdle: "border-slate-700 bg-[#0B1220] text-slate-300 hover:border-slate-500",
+        stockActive: "border-[#34D399] bg-[#34D399]/15 text-[#34D399]",
+        buyActive: "bg-[#34D399] text-[#0B1220]",
+        sellActive: "bg-[#F87171] text-[#0B1220]",
+        sideIdle: "border border-slate-700 bg-[#131C2E] text-slate-300",
+        closeBtn: "border-[#F87171]/50 bg-[#F87171]/15 text-[#F87171] hover:bg-[#F87171] hover:text-[#0B1220]",
+        goldAction: "bg-[#F5B942] text-[#0B1220]",
+      }
+    : {
+        page: "bg-[#F1F5F9] text-slate-900",
+        header: "border-slate-200 bg-white",
+        card: "border-slate-200 bg-white shadow-xs",
+        well: "border-slate-300 bg-slate-50",
+        subWell: "border-slate-200 bg-slate-50",
+        input: "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400",
+        textMain: "text-slate-900",
+        textBody: "text-slate-700",
+        textMuted: "text-slate-500",
+        textSubtle: "text-slate-500",
+        borderSoft: "border-slate-200",
+        borderRow: "border-slate-200/80",
+        rowHover: "hover:bg-slate-50",
+        btnGhost: "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+        btnTabIdle: "bg-slate-100 text-slate-700 hover:bg-slate-200",
+        goldText: "text-amber-700",
+        goldBadge: "border-amber-400/60 bg-amber-50 text-amber-800",
+        goldPillIdle: "border-slate-300 bg-slate-50 text-slate-700 hover:border-amber-500",
+        goldPillActive: "border-amber-500 bg-amber-100 text-amber-900",
+        greenText: "text-emerald-700",
+        redText: "text-rose-700",
+        blueBadge: "border-blue-300 bg-blue-50 text-blue-700",
+        liveBadge: "border-emerald-300 bg-emerald-50 text-emerald-700",
+        okBox: "border-emerald-300 bg-emerald-50 text-emerald-800",
+        errBox: "border-rose-300 bg-rose-50 text-rose-800",
+        stockIdle: "border-slate-300 bg-white text-slate-700 hover:border-slate-400",
+        stockActive: "border-emerald-600 bg-emerald-50 text-emerald-800",
+        buyActive: "bg-emerald-600 text-white",
+        sellActive: "bg-rose-600 text-white",
+        sideIdle: "border border-slate-300 bg-slate-50 text-slate-700",
+        closeBtn: "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white",
+        goldAction: "bg-[#F5B942] text-[#0B1220]",
+      };
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem("narad_paper_theme");
+        if (saved === "light" || saved === "dark") setUiTheme(saved);
+      } catch {
+        // ignore
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const toggleUiTheme = () => {
+    setUiTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        window.localStorage.setItem("narad_paper_theme", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/terminal");
+    }
+  };
 
   useEffect(() => {
     fetch(`${API_BASE}/terminal/flags`, { credentials: "include" })
@@ -451,30 +561,41 @@ export default function PaperTradingHubPage() {
   }, [analytics]);
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] w-full bg-[#0B1220] px-3 py-4 text-slate-100 sm:px-5 sm:py-6">
-      <div className="mx-auto max-w-[1400px] space-y-4">
-        {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#0F172A] p-3 sm:p-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/15 text-[#F5B942]">
-              <Wallet className="h-5 w-5" />
+    <div className={`min-h-[100dvh] w-full transition-colors ${th.page}`}>
+      {/* Terminal-matched Top Bar (zero white bar!) */}
+      <header className={`sticky top-0 z-30 border-b px-3 py-2 sm:px-5 ${th.header}`}>
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Go back"
+              className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ${th.btnGhost}`}
+            >
+              <ArrowLeft className={`h-3.5 w-3.5 ${th.goldText}`} aria-hidden="true" />
+              <span>Back</span>
+            </button>
+
+            <span className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border sm:flex ${th.goldBadge}`}>
+              <Wallet className="h-4 w-4" />
             </span>
-            <div>
-              <h1 className="text-base font-extrabold text-white sm:text-lg">
-                Paper Trading Hub <span className="text-xs font-semibold text-[#F5B942]">(Virtual Only)</span>
+
+            <div className="min-w-0">
+              <h1 className={`truncate text-sm font-extrabold sm:text-base ${th.textMain}`}>
+                Paper Trading Hub <span className={`text-[11px] font-semibold ${th.goldText}`}>(Virtual Only)</span>
               </h1>
-              <p className="text-[11px] text-slate-400">
+              <p className={`hidden truncate text-[10.5px] sm:block ${th.textMuted}`}>
                 Lot-wise NIFTY / BANKNIFTY / FINNIFTY / SENSEX futures · NSE shares · 24×7 Crypto. Zero real orders.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-slate-700 bg-[#131C2E] p-0.5 text-[11px] font-bold">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className={`inline-flex rounded-xl border p-0.5 text-[10.5px] font-bold sm:text-[11px] ${th.well}`}>
               <button
                 type="button"
                 onClick={() => switchScope("IN_REPLAY")}
-                className={`rounded-lg px-2.5 py-1.5 transition ${scope === "IN_REPLAY" ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"}`}
+                className={`rounded-lg px-2 py-1.5 transition sm:px-2.5 ${scope === "IN_REPLAY" ? th.goldAction : th.textBody}`}
               >
                 Indian (₹10L Replay)
               </button>
@@ -482,7 +603,7 @@ export default function PaperTradingHubPage() {
                 <button
                   type="button"
                   onClick={() => switchScope("IN_LIVE")}
-                  className={`rounded-lg px-2.5 py-1.5 transition ${scope === "IN_LIVE" ? "bg-[#34D399] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"}`}
+                  className={`rounded-lg px-2 py-1.5 transition sm:px-2.5 ${scope === "IN_LIVE" ? th.buyActive : th.textBody}`}
                 >
                   IN Live (Owner)
                 </button>
@@ -490,7 +611,7 @@ export default function PaperTradingHubPage() {
               <button
                 type="button"
                 onClick={() => switchScope("CRYPTO_LIVE")}
-                className={`rounded-lg px-2.5 py-1.5 transition ${scope === "CRYPTO_LIVE" ? "bg-[#F5B942] text-[#0B1220]" : "text-slate-300 hover:bg-slate-800"}`}
+                className={`rounded-lg px-2 py-1.5 transition sm:px-2.5 ${scope === "CRYPTO_LIVE" ? th.goldAction : th.textBody}`}
               >
                 Crypto Live (USDT)
               </button>
@@ -498,11 +619,22 @@ export default function PaperTradingHubPage() {
 
             <Link
               href="/terminal"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-700 bg-[#131C2E] px-3 text-xs font-semibold text-slate-200 hover:border-[#F5B942]/60"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${th.btnGhost}`}
             >
-              <Terminal className="h-3.5 w-3.5 text-[#F5B942]" />
-              Terminal
+              <Terminal className={`h-3.5 w-3.5 ${th.goldText}`} />
+              <span>Terminal</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={toggleUiTheme}
+              aria-label={isDark ? "Switch Paper Trading to Day Mode" : "Switch Paper Trading to Night Mode"}
+              title={isDark ? "Switch to Day Mode" : "Switch to Night Mode"}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${th.btnGhost}`}
+            >
+              {isDark ? <Sun className="h-3.5 w-3.5 text-[#F5B942]" /> : <Moon className="h-3.5 w-3.5 text-slate-700" />}
+              <span className="hidden sm:inline">{isDark ? "Day" : "Night"}</span>
+            </button>
 
             {signedIn && (
               <button
@@ -511,26 +643,29 @@ export default function PaperTradingHubPage() {
                   void loadAll();
                   void loadQuote();
                 }}
-                className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-700 bg-[#131C2E] px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                aria-label="Refresh paper trading data"
+                className={`inline-flex h-9 items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition ${th.btnGhost}`}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Refresh
+                <span className="hidden sm:inline">Refresh</span>
               </button>
             )}
           </div>
         </div>
+      </header>
 
+      <main className="mx-auto max-w-[1440px] space-y-4 px-3 py-4 sm:px-5 sm:py-5">
         {/* Sign-in gate */}
         {!signedIn && role !== "loading" && (
-          <div className="rounded-2xl border border-slate-800 bg-[#0F172A] p-8 text-center">
-            <Wallet className="mx-auto h-10 w-10 text-[#F5B942]" />
-            <h2 className="mt-3 text-lg font-bold text-white">Sign in to open your virtual trading account</h2>
-            <p className="mt-1 text-sm text-slate-400">
+          <div className={`rounded-2xl border p-8 text-center ${th.card}`}>
+            <Wallet className={`mx-auto h-10 w-10 ${th.goldText}`} />
+            <h2 className={`mt-3 text-lg font-bold ${th.textMain}`}>Sign in to open your virtual trading account</h2>
+            <p className={`mt-1 text-sm ${th.textMuted}`}>
               Start with ₹10,00,000 virtual INR (Indian replay) and $10,000 virtual USDT (Crypto live). Completely isolated per user.
             </p>
             <Link
               href="/login"
-              className="mt-4 inline-flex h-10 items-center rounded-xl bg-[#F5B942] px-6 text-sm font-bold text-[#0B1220]"
+              className={`mt-4 inline-flex h-10 items-center rounded-xl px-6 text-sm font-bold ${th.goldAction}`}
             >
               Sign in / Create Account
             </Link>
@@ -541,66 +676,62 @@ export default function PaperTradingHubPage() {
           <>
             {/* 6 Account KPI Cards */}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 tabular-nums">
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Cash Available</p>
-                <p className="mt-1 text-sm font-extrabold text-white sm:text-base">{fmtMoney(cashBal, curLabel)}</p>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Cash Available</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${th.textMain}`}>{fmtMoney(cashBal, curLabel)}</p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Margin / Invested</p>
-                <p className="mt-1 text-sm font-extrabold text-slate-200 sm:text-base">{fmtMoney(totalMarginUsed, curLabel)}</p>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Margin / Invested</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${th.textBody}`}>{fmtMoney(totalMarginUsed, curLabel)}</p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Total Equity</p>
-                <p className="mt-1 text-sm font-extrabold text-[#F5B942] sm:text-base">{fmtMoney(totalEquity, curLabel)}</p>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Total Equity</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${th.goldText}`}>{fmtMoney(totalEquity, curLabel)}</p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Unrealized P&amp;L</p>
-                <p className={`mt-1 text-sm font-extrabold sm:text-base ${totalUnrealized >= 0 ? "text-[#34D399]" : "text-[#F87171]"}`}>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Unrealized P&amp;L</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${totalUnrealized >= 0 ? th.greenText : th.redText}`}>
                   {fmtMoney(totalUnrealized, curLabel, true)}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Realized P&amp;L</p>
-                <p className={`mt-1 text-sm font-extrabold sm:text-base ${(analytics?.realized_pnl ?? 0) >= 0 ? "text-[#34D399]" : "text-[#F87171]"}`}>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Realized P&amp;L</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${(analytics?.realized_pnl ?? 0) >= 0 ? th.greenText : th.redText}`}>
                   {fmtMoney(analytics?.realized_pnl ?? 0, curLabel, true)}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">Win Rate / Max DD</p>
-                <p className="mt-1 text-sm font-extrabold text-white sm:text-base">
-                  {analytics?.win_rate_pct ?? 0}% <span className="text-xs text-[#F87171]">({analytics?.max_drawdown_pct ?? 0}%)</span>
+              <div className={`rounded-xl border p-3 ${th.card}`}>
+                <p className={`text-[10px] uppercase tracking-wide ${th.textMuted}`}>Win Rate / Max DD</p>
+                <p className={`mt-1 text-sm font-extrabold sm:text-base ${th.textMain}`}>
+                  {analytics?.win_rate_pct ?? 0}% <span className={`text-xs ${th.redText}`}>({analytics?.max_drawdown_pct ?? 0}%)</span>
                 </p>
               </div>
             </div>
 
             {/* Official NSE/BSE Lot Size Strip */}
             {scope !== "CRYPTO_LIVE" && (
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0F172A] px-3 py-2 text-[11px]">
-                <span className="mr-1 font-bold text-[#F5B942]">Index Lot Sizes (Jan 2026 cycle):</span>
+              <div className={`flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] ${th.card}`}>
+                <span className={`mr-1 font-bold ${th.goldText}`}>Index Lot Sizes (Jan 2026 cycle):</span>
                 {INDEX_LOT_LIST.map((idx) => (
                   <button
                     key={idx.canonical}
                     type="button"
                     onClick={() => selectAsset(idx.canonical)}
                     className={`rounded-lg border px-2 py-1 font-semibold transition ${
-                      symbol.toUpperCase() === idx.canonical
-                        ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]"
-                        : "border-slate-700 bg-[#131C2E] text-slate-200 hover:border-[#F5B942]/50"
+                      symbol.toUpperCase() === idx.canonical ? th.goldPillActive : th.goldPillIdle
                     }`}
                   >
                     {idx.canonical}: <span className="font-extrabold">{idx.lotSize}</span>
                   </button>
                 ))}
-                <span className="mx-1 text-slate-600">|</span>
+                <span className={`mx-1 ${th.textMuted}`}>|</span>
                 {IN_STOCK_PICKS.map((s) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => selectAsset(s)}
                     className={`rounded-lg border px-2 py-1 text-[10.5px] transition ${
-                      symbol.toUpperCase() === s
-                        ? "border-[#34D399] bg-[#34D399]/15 text-[#34D399]"
-                        : "border-slate-700 bg-[#0B1220] text-slate-300 hover:border-slate-500"
+                      symbol.toUpperCase() === s ? th.stockActive : th.stockIdle
                     }`}
                   >
                     {s.replace(".NS", "")}
@@ -610,17 +741,15 @@ export default function PaperTradingHubPage() {
             )}
 
             {scope === "CRYPTO_LIVE" && (
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0F172A] px-3 py-2 text-[11px]">
-                <span className="mr-1 font-bold text-[#34D399]">Crypto Live Pairs (Binance → Bybit → OKX):</span>
+              <div className={`flex flex-wrap items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] ${th.card}`}>
+                <span className={`mr-1 font-bold ${th.greenText}`}>Crypto Live Pairs (Binance → Bybit → OKX):</span>
                 {CRYPTO_PICKS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => selectAsset(c)}
                     className={`rounded-lg border px-2.5 py-1 font-semibold transition ${
-                      symbol.toUpperCase() === c
-                        ? "border-[#F5B942] bg-[#F5B942]/15 text-[#F5B942]"
-                        : "border-slate-700 bg-[#131C2E] text-slate-200 hover:border-[#F5B942]/50"
+                      symbol.toUpperCase() === c ? th.goldPillActive : th.goldPillIdle
                     }`}
                   >
                     {c}
@@ -630,13 +759,7 @@ export default function PaperTradingHubPage() {
             )}
 
             {feedback && (
-              <div
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
-                  feedback.ok
-                    ? "border-[#34D399]/40 bg-[#34D399]/10 text-[#34D399]"
-                    : "border-[#F87171]/40 bg-[#F87171]/10 text-[#F87171]"
-                }`}
-              >
+              <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${feedback.ok ? th.okBox : th.errBox}`}>
                 {feedback.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
                 <span>{feedback.msg}</span>
               </div>
@@ -645,8 +768,8 @@ export default function PaperTradingHubPage() {
             {/* Main 2-column Workspace */}
             <div className="grid gap-4 lg:grid-cols-12">
               {/* Left: Portfolio, Orders, Trades, Analytics, Journal */}
-              <section className="rounded-2xl border border-slate-800 bg-[#0F172A] p-3 sm:p-4 lg:col-span-8">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <section className={`rounded-2xl border p-3 sm:p-4 lg:col-span-8 ${th.card}`}>
+                <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 ${th.borderSoft}`}>
                   <div className="flex flex-wrap gap-1" role="tablist">
                     {(
                       [
@@ -664,7 +787,7 @@ export default function PaperTradingHubPage() {
                         aria-selected={tab === id}
                         onClick={() => setTab(id)}
                         className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                          tab === id ? "bg-[#F5B942] text-[#0B1220]" : "bg-[#131C2E] text-slate-300 hover:bg-slate-800"
+                          tab === id ? th.goldAction : th.btnTabIdle
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
@@ -675,10 +798,10 @@ export default function PaperTradingHubPage() {
 
                   {confirmReset ? (
                     <div className="flex items-center gap-1.5 text-xs">
-                      <button type="button" onClick={() => void handleResetWallet()} className="rounded-lg bg-[#F87171] px-2.5 py-1 font-bold text-[#0B1220]">
+                      <button type="button" onClick={() => void handleResetWallet()} className={`rounded-lg px-2.5 py-1 font-bold ${th.sellActive}`}>
                         Confirm Reset
                       </button>
-                      <button type="button" onClick={() => setConfirmReset(false)} className="rounded-lg border border-slate-600 px-2.5 py-1 text-slate-300">
+                      <button type="button" onClick={() => setConfirmReset(false)} className={`rounded-lg border px-2.5 py-1 ${th.btnGhost}`}>
                         Cancel
                       </button>
                     </div>
@@ -686,7 +809,7 @@ export default function PaperTradingHubPage() {
                     <button
                       type="button"
                       onClick={() => setConfirmReset(true)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:border-[#F87171] hover:text-[#F87171]"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${th.btnGhost}`}
                     >
                       <RotateCcw className="h-3 w-3" /> Reset Wallet
                     </button>
@@ -697,13 +820,13 @@ export default function PaperTradingHubPage() {
                 {tab === "positions" && (
                   <div className="mt-3 overflow-x-auto">
                     {enrichedPositions.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-400">
+                      <p className={`py-10 text-center text-xs ${th.textMuted}`}>
                         No open virtual positions yet. Use the order ticket on the right to place your first virtual trade!
                       </p>
                     ) : (
                       <table className="w-full min-w-[640px] text-left text-xs tabular-nums">
                         <thead>
-                          <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                          <tr className={`border-b text-[11px] ${th.borderSoft} ${th.textMuted}`}>
                             <th className="py-2 pr-3">Instrument</th>
                             <th className="py-2 pr-3">Size (Lots / Qty)</th>
                             <th className="py-2 pr-3">Avg Entry</th>
@@ -717,29 +840,29 @@ export default function PaperTradingHubPage() {
                           {enrichedPositions.map((p) => {
                             const up = p.unrl >= 0;
                             return (
-                              <tr key={p.id} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                              <tr key={p.id} className={`border-b ${th.borderRow} ${th.rowHover}`}>
                                 <td className="py-2.5 pr-3">
-                                  <span className="font-bold text-white">{p.sym}</span>
-                                  <span className="ml-1.5 rounded bg-[#F5B942]/15 px-1.5 py-0.5 text-[9.5px] font-bold text-[#F5B942]">
+                                  <span className={`font-bold ${th.textMain}`}>{p.sym}</span>
+                                  <span className={`ml-1.5 rounded border px-1.5 py-0.5 text-[9.5px] font-bold ${th.goldBadge}`}>
                                     {p.inst}
                                   </span>
                                 </td>
-                                <td className="py-2.5 pr-3 text-slate-200">
+                                <td className={`py-2.5 pr-3 ${th.textBody}`}>
                                   {formatQtyWithLots(p.qty, p.lot, p.inst)}
                                 </td>
                                 <td className="py-2.5 pr-3">{p.avg.toFixed(2)}</td>
                                 <td className="py-2.5 pr-3">{p.curPx !== null ? p.curPx.toFixed(2) : "—"}</td>
-                                <td className={`py-2.5 pr-3 font-bold ${up ? "text-[#34D399]" : "text-[#F87171]"}`}>
+                                <td className={`py-2.5 pr-3 font-bold ${up ? th.greenText : th.redText}`}>
                                   {p.curPx !== null ? `${fmtMoney(p.unrl, curLabel, true)} (${p.unrlPct >= 0 ? "+" : ""}${p.unrlPct.toFixed(2)}%)` : "—"}
                                 </td>
-                                <td className={`py-2.5 pr-3 font-semibold ${p.realized >= 0 ? "text-[#34D399]" : "text-[#F87171]"}`}>
+                                <td className={`py-2.5 pr-3 font-semibold ${p.realized >= 0 ? th.greenText : th.redText}`}>
                                   {fmtMoney(p.realized, curLabel, true)}
                                 </td>
                                 <td className="py-2.5 text-right">
                                   <div className="inline-flex items-center gap-1.5">
                                     <Link
                                       href={chartLinkFor(p.sym)}
-                                      className="rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:border-[#F5B942]"
+                                      className={`rounded border px-2 py-1 text-[10px] font-semibold ${th.btnGhost}`}
                                     >
                                       Chart
                                     </Link>
@@ -747,7 +870,7 @@ export default function PaperTradingHubPage() {
                                       type="button"
                                       disabled={closingId === p.id}
                                       onClick={() => void handleClose(p.id, p.sym, p.qty, p.inst, p.lot)}
-                                      className="inline-flex items-center gap-1 rounded border border-[#F87171]/50 bg-[#F87171]/15 px-2 py-1 text-[10px] font-bold text-[#F87171] hover:bg-[#F87171] hover:text-[#0B1220] disabled:opacity-45"
+                                      className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold transition disabled:opacity-45 ${th.closeBtn}`}
                                     >
                                       <XCircle className="h-3 w-3" />
                                       {closingId === p.id ? "..." : "Close"}
@@ -767,11 +890,11 @@ export default function PaperTradingHubPage() {
                 {tab === "orders" && (
                   <div className="mt-3 overflow-x-auto">
                     {orders.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-400">No virtual orders placed yet.</p>
+                      <p className={`py-10 text-center text-xs ${th.textMuted}`}>No virtual orders placed yet.</p>
                     ) : (
                       <table className="w-full min-w-[640px] text-left text-xs tabular-nums">
                         <thead>
-                          <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                          <tr className={`border-b text-[11px] ${th.borderSoft} ${th.textMuted}`}>
                             <th className="py-2 pr-2">Symbol</th>
                             <th className="py-2 pr-2">Side</th>
                             <th className="py-2 pr-2">Type</th>
@@ -783,16 +906,16 @@ export default function PaperTradingHubPage() {
                         </thead>
                         <tbody>
                           {orders.map((o) => (
-                            <tr key={String(o.id)} className="border-b border-slate-800/60">
-                              <td className="py-2 pr-2 font-bold text-white">{String(o.symbol)}</td>
-                              <td className={`py-2 pr-2 font-bold ${o.side === "BUY" ? "text-[#34D399]" : "text-[#F87171]"}`}>{String(o.side)}</td>
+                            <tr key={String(o.id)} className={`border-b ${th.borderRow}`}>
+                              <td className={`py-2 pr-2 font-bold ${th.textMain}`}>{String(o.symbol)}</td>
+                              <td className={`py-2 pr-2 font-bold ${o.side === "BUY" ? th.greenText : th.redText}`}>{String(o.side)}</td>
                               <td className="py-2 pr-2">{String(o.order_type)}</td>
                               <td className="py-2 pr-2">{formatQtyWithLots(Number(o.qty), Number(o.lot_size || 1), String(o.instrument_type || "EQ"))}</td>
                               <td className="py-2 pr-2">{String(o.filled_price ?? o.limit_price ?? o.trigger_price ?? "—")}</td>
                               <td className="py-2 pr-2">{String(o.status)}</td>
-                              <td className="py-2 text-[11px] text-slate-400">
+                              <td className={`py-2 text-[11px] ${th.textMuted}`}>
                                 {o.status === "PENDING" ? (
-                                  <button type="button" onClick={() => void handleCancelOrder(Number(o.id))} className="inline-flex items-center gap-0.5 text-[#F87171] hover:underline">
+                                  <button type="button" onClick={() => void handleCancelOrder(Number(o.id))} className={`inline-flex items-center gap-0.5 hover:underline ${th.redText}`}>
                                     <Trash2 className="h-3 w-3" /> Cancel
                                   </button>
                                 ) : (
@@ -811,11 +934,11 @@ export default function PaperTradingHubPage() {
                 {tab === "trades" && (
                   <div className="mt-3 overflow-x-auto">
                     {trades.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-400">No executed Buy/Sell trades yet.</p>
+                      <p className={`py-10 text-center text-xs ${th.textMuted}`}>No executed Buy/Sell trades yet.</p>
                     ) : (
                       <table className="w-full min-w-[680px] text-left text-xs tabular-nums">
                         <thead>
-                          <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                          <tr className={`border-b text-[11px] ${th.borderSoft} ${th.textMuted}`}>
                             <th className="py-2 pr-2">Time (IST)</th>
                             <th className="py-2 pr-2">Symbol</th>
                             <th className="py-2 pr-2">Side</th>
@@ -828,19 +951,19 @@ export default function PaperTradingHubPage() {
                         </thead>
                         <tbody>
                           {trades.map((t) => (
-                            <tr key={String(t.id)} className="border-b border-slate-800/60">
-                              <td className="py-2 pr-2 text-[10.5px] text-slate-400">
+                            <tr key={String(t.id)} className={`border-b ${th.borderRow}`}>
+                              <td className={`py-2 pr-2 text-[10.5px] ${th.textMuted}`}>
                                 {new Date(String(t.executed_at)).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
                               </td>
-                              <td className="py-2 pr-2 font-bold text-white">{String(t.symbol)}</td>
-                              <td className={`py-2 pr-2 font-bold ${t.side === "BUY" ? "text-[#34D399]" : "text-[#F87171]"}`}>{String(t.side)}</td>
+                              <td className={`py-2 pr-2 font-bold ${th.textMain}`}>{String(t.symbol)}</td>
+                              <td className={`py-2 pr-2 font-bold ${t.side === "BUY" ? th.greenText : th.redText}`}>{String(t.side)}</td>
                               <td className="py-2 pr-2">{String(t.qty)}</td>
                               <td className="py-2 pr-2">{Number(t.price).toFixed(2)}</td>
-                              <td className="py-2 pr-2 text-slate-400">{Number(t.charges_total).toFixed(2)}</td>
-                              <td className={`py-2 pr-2 font-bold ${Number(t.realized_pnl) >= 0 ? "text-[#34D399]" : "text-[#F87171]"}`}>
+                              <td className={`py-2 pr-2 ${th.textMuted}`}>{Number(t.charges_total).toFixed(2)}</td>
+                              <td className={`py-2 pr-2 font-bold ${Number(t.realized_pnl) >= 0 ? th.greenText : th.redText}`}>
                                 {fmtMoney(Number(t.realized_pnl), curLabel, true)}
                               </td>
-                              <td className="py-2 text-[10px] text-slate-400">{String(t.data_source)} · {String(t.data_state)}</td>
+                              <td className={`py-2 text-[10px] ${th.textMuted}`}>{String(t.data_source)} · {String(t.data_state)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -853,32 +976,32 @@ export default function PaperTradingHubPage() {
                 {tab === "analytics" && (
                   <div className="mt-3 space-y-4">
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 tabular-nums">
-                      <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
-                        <p className="text-[10px] text-slate-400">Total Trades</p>
-                        <p className="text-lg font-extrabold text-white">{analytics?.trades_count ?? 0}</p>
+                      <div className={`rounded-xl border p-3 ${th.subWell}`}>
+                        <p className={`text-[10px] ${th.textMuted}`}>Total Trades</p>
+                        <p className={`text-lg font-extrabold ${th.textMain}`}>{analytics?.trades_count ?? 0}</p>
                       </div>
-                      <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
-                        <p className="text-[10px] text-slate-400">Closed Trades</p>
-                        <p className="text-lg font-extrabold text-white">{analytics?.closed_trades_count ?? 0}</p>
+                      <div className={`rounded-xl border p-3 ${th.subWell}`}>
+                        <p className={`text-[10px] ${th.textMuted}`}>Closed Trades</p>
+                        <p className={`text-lg font-extrabold ${th.textMain}`}>{analytics?.closed_trades_count ?? 0}</p>
                       </div>
-                      <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
-                        <p className="text-[10px] text-slate-400">Profit Factor</p>
-                        <p className="text-lg font-extrabold text-[#F5B942]">{analytics?.profit_factor ?? 0}</p>
+                      <div className={`rounded-xl border p-3 ${th.subWell}`}>
+                        <p className={`text-[10px] ${th.textMuted}`}>Profit Factor</p>
+                        <p className={`text-lg font-extrabold ${th.goldText}`}>{analytics?.profit_factor ?? 0}</p>
                       </div>
-                      <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
-                        <p className="text-[10px] text-slate-400">Max Drawdown</p>
-                        <p className="text-lg font-extrabold text-[#F87171]">{analytics?.max_drawdown_pct ?? 0}%</p>
+                      <div className={`rounded-xl border p-3 ${th.subWell}`}>
+                        <p className={`text-[10px] ${th.textMuted}`}>Max Drawdown</p>
+                        <p className={`text-lg font-extrabold ${th.redText}`}>{analytics?.max_drawdown_pct ?? 0}%</p>
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
-                      <p className="mb-2 text-xs font-bold text-slate-300">Equity Curve (Realized Virtual Account)</p>
+                    <div className={`rounded-xl border p-4 ${th.subWell}`}>
+                      <p className={`mb-2 text-xs font-bold ${th.textBody}`}>Equity Curve (Realized Virtual Account)</p>
                       {equitySvg ? (
                         <svg viewBox="0 0 640 160" className="h-40 w-full">
                           <path d={equitySvg.d} fill="none" stroke={equitySvg.color} strokeWidth="2.5" strokeLinejoin="round" />
                         </svg>
                       ) : (
-                        <p className="py-10 text-center text-xs text-slate-400">
+                        <p className={`py-10 text-center text-xs ${th.textMuted}`}>
                           Execute at least 2 virtual trades to plot your equity curve.
                         </p>
                       )}
@@ -890,24 +1013,24 @@ export default function PaperTradingHubPage() {
                 {tab === "journal" && (
                   <div className="mt-3 space-y-2">
                     {trades.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-400">Execute a virtual trade to log journal notes.</p>
+                      <p className={`py-10 text-center text-xs ${th.textMuted}`}>Execute a virtual trade to log journal notes.</p>
                     ) : (
                       trades.slice(0, 15).map((t) => {
                         const id = Number(t.id);
                         return (
-                          <div key={id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-[#0B1220] p-2.5 text-xs">
-                            <span className="font-bold text-white">#{id} {String(t.side)} {String(t.symbol)}</span>
+                          <div key={id} className={`flex flex-wrap items-center gap-2 rounded-xl border p-2.5 text-xs ${th.subWell}`}>
+                            <span className={`font-bold ${th.textMain}`}>#{id} {String(t.side)} {String(t.symbol)}</span>
                             <input
                               type="text"
                               value={noteDrafts[id] ?? String(t.journal_note || "")}
                               onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
                               placeholder="Entry reason, mistake, or lesson learned..."
-                              className="min-w-[180px] flex-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-1.5 text-white"
+                              className={`min-w-[180px] flex-1 rounded-lg border px-2.5 py-1.5 ${th.input}`}
                             />
                             <button
                               type="button"
                               onClick={() => void handleSaveNote(id)}
-                              className="rounded-lg bg-[#F5B942] px-3 py-1.5 text-[11px] font-bold text-[#0B1220]"
+                              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${th.goldAction}`}
                             >
                               Save Note
                             </button>
@@ -920,9 +1043,9 @@ export default function PaperTradingHubPage() {
               </section>
 
               {/* Right: Smart Lot-Aware Order Ticket */}
-              <aside className="rounded-2xl border border-slate-800 bg-[#0F172A] p-4 lg:col-span-4">
-                <h2 className="text-sm font-extrabold text-[#F5B942]">Virtual Order Ticket</h2>
-                <p className="text-[10.5px] text-slate-400">Simulated execution with realistic slippage, brokerage &amp; taxes.</p>
+              <aside className={`rounded-2xl border p-4 lg:col-span-4 ${th.card}`}>
+                <h2 className={`text-sm font-extrabold ${th.goldText}`}>Virtual Order Ticket</h2>
+                <p className={`text-[10.5px] ${th.textMuted}`}>Simulated execution with realistic slippage, brokerage &amp; taxes.</p>
 
                 <form
                   onSubmit={(e) => {
@@ -936,39 +1059,39 @@ export default function PaperTradingHubPage() {
                     value={symbolInput}
                     onChange={(e) => setSymbolInput(e.target.value.toUpperCase())}
                     placeholder={scope === "CRYPTO_LIVE" ? "BTCUSDT, ETHUSDT..." : "NIFTY, BANKNIFTY, RELIANCE.NS..."}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-xs font-bold text-white"
+                    className={`min-w-0 flex-1 rounded-lg border px-2.5 py-2 text-xs font-bold ${th.input}`}
                   />
-                  <button type="submit" className="rounded-lg border border-slate-700 bg-[#131C2E] px-3 text-xs font-semibold text-[#F5B942] hover:bg-slate-800">
+                  <button type="submit" className={`rounded-lg border px-3 text-xs font-semibold transition ${th.btnGhost} ${th.goldText}`}>
                     Load
                   </button>
                 </form>
 
                 {/* Live/Replay Quote */}
-                <div className="mt-3 rounded-xl border border-slate-800 bg-[#131C2E] p-3">
+                <div className={`mt-3 rounded-xl border p-3 ${th.well}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-white">{symbol}</span>
+                    <span className={`font-bold ${th.textMain}`}>{symbol}</span>
                     {quote && (
-                      <span className={`rounded-full border px-2 py-0.5 text-[9.5px] font-bold ${quote.data_state === "LIVE" ? "border-[#34D399]/40 bg-[#34D399]/15 text-[#34D399]" : "border-[#60A5FA]/40 bg-[#60A5FA]/15 text-[#60A5FA]"}`}>
+                      <span className={`rounded-full border px-2 py-0.5 text-[9.5px] font-bold ${quote.data_state === "LIVE" ? th.liveBadge : th.blueBadge}`}>
                         {quote.data_state}
                       </span>
                     )}
                   </div>
                   {quote ? (
                     <>
-                      <p className="mt-1 tabular-nums text-xl font-extrabold text-white">
+                      <p className={`mt-1 tabular-nums text-xl font-extrabold ${th.textMain}`}>
                         {fmtMoney(quote.price, quote.currency)}
                       </p>
-                      <p className="text-[10px] text-slate-400">
+                      <p className={`text-[10px] ${th.textMuted}`}>
                         {quote.source} · {new Date(quote.as_of).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
                       </p>
                     </>
                   ) : (
-                    <p className="mt-1 text-xs text-[#F87171]">{quoteErr || "Loading verified price..."}</p>
+                    <p className={`mt-1 text-xs ${th.redText}`}>{quoteErr || "Loading verified price..."}</p>
                   )}
                 </div>
 
                 {isLotMode && (
-                  <p className="mt-2 rounded-lg border border-[#F5B942]/30 bg-[#F5B942]/10 px-2.5 py-1.5 text-[10.5px] text-[#F5B942]">
+                  <p className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[10.5px] ${th.goldBadge}`}>
                     Official Lot-Wise Contract: <strong>1 lot = {effLotSize} qty</strong> · Margin est. {(effMarginRate * 100).toFixed(1)}%
                   </p>
                 )}
@@ -977,14 +1100,14 @@ export default function PaperTradingHubPage() {
                   <button
                     type="button"
                     onClick={() => setSide("BUY")}
-                    className={`h-9 rounded-lg font-bold ${side === "BUY" ? "bg-[#34D399] text-[#0B1220]" : "border border-slate-700 bg-[#131C2E] text-slate-300"}`}
+                    className={`h-9 rounded-lg font-bold transition ${side === "BUY" ? th.buyActive : th.sideIdle}`}
                   >
                     Virtual Buy
                   </button>
                   <button
                     type="button"
                     onClick={() => setSide("SELL")}
-                    className={`h-9 rounded-lg font-bold ${side === "SELL" ? "bg-[#F87171] text-[#0B1220]" : "border border-slate-700 bg-[#131C2E] text-slate-300"}`}
+                    className={`h-9 rounded-lg font-bold transition ${side === "SELL" ? th.sellActive : th.sideIdle}`}
                   >
                     Virtual Sell ({activeHolding})
                   </button>
@@ -994,7 +1117,7 @@ export default function PaperTradingHubPage() {
                   <select
                     value={orderType}
                     onChange={(e) => setOrderType(e.target.value as "MARKET" | "LIMIT" | "SL" | "SL_M")}
-                    className="w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white"
+                    className={`w-full rounded-lg border px-2.5 py-2 ${th.input}`}
                   >
                     <option value="MARKET">Market</option>
                     <option value="LIMIT">Limit</option>
@@ -1003,9 +1126,9 @@ export default function PaperTradingHubPage() {
                   </select>
 
                   <div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                    <div className={`flex items-center justify-between text-[10px] ${th.textMuted}`}>
                       <span>{isLotMode ? `Lots (= ${totalUnits} total qty)` : "Quantity"}</span>
-                      <span className="tabular-nums text-slate-300">
+                      <span className={`tabular-nums ${th.textBody}`}>
                         {effMarginRate < 1 ? "Margin: " : "Est: "}
                         {estMargin > 0 ? fmtMoney(estMargin, curLabel) : "—"}
                       </span>
@@ -1017,17 +1140,17 @@ export default function PaperTradingHubPage() {
                       min={isLotMode ? "1" : "0.0001"}
                       value={qty}
                       onChange={(e) => setQty(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                      className={`mt-1 w-full rounded-lg border px-2.5 py-2 tabular-nums ${th.input}`}
                     />
                     {isLotMode && estNotional > 0 && (
-                      <p className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
+                      <p className={`mt-0.5 text-[10px] tabular-nums ${th.textMuted}`}>
                         Contract notional: {fmtMoney(estNotional, "INR")} ({qtyNum} × {effLotSize} qty)
                       </p>
                     )}
                     {side === "BUY" && isLotMode && (
                       <div className="mt-1.5 grid grid-cols-4 gap-1">
                         {[1, 2, 5, 10].map((l) => (
-                          <button key={l} type="button" onClick={() => setQty(String(l))} className="rounded border border-slate-700 py-1 text-[10px] font-semibold text-slate-300 hover:border-[#F5B942]">
+                          <button key={l} type="button" onClick={() => setQty(String(l))} className={`rounded border py-1 text-[10px] font-semibold transition ${th.goldPillIdle}`}>
                             {l}L
                           </button>
                         ))}
@@ -1043,7 +1166,7 @@ export default function PaperTradingHubPage() {
                       value={limitPrice}
                       onChange={(e) => setLimitPrice(e.target.value)}
                       placeholder="Limit price"
-                      className="w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                      className={`w-full rounded-lg border px-2.5 py-2 tabular-nums ${th.input}`}
                     />
                   )}
                   {(orderType === "SL" || orderType === "SL_M") && (
@@ -1054,7 +1177,7 @@ export default function PaperTradingHubPage() {
                       value={triggerPrice}
                       onChange={(e) => setTriggerPrice(e.target.value)}
                       placeholder="Trigger price"
-                      className="w-full rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-2 text-white tabular-nums"
+                      className={`w-full rounded-lg border px-2.5 py-2 tabular-nums ${th.input}`}
                     />
                   )}
 
@@ -1066,7 +1189,7 @@ export default function PaperTradingHubPage() {
                         value={tpPrice}
                         onChange={(e) => setTpPrice(e.target.value)}
                         placeholder="TP target (opt)"
-                        className="rounded-lg border border-[#34D399]/30 bg-[#131C2E] px-2 py-1.5 text-white tabular-nums"
+                        className={`rounded-lg border px-2 py-1.5 tabular-nums ${isDark ? "border-[#34D399]/30 bg-[#131C2E] text-white" : "border-emerald-300 bg-white text-slate-900"}`}
                       />
                       <input
                         type="number"
@@ -1074,7 +1197,7 @@ export default function PaperTradingHubPage() {
                         value={slPrice}
                         onChange={(e) => setSlPrice(e.target.value)}
                         placeholder="SL stop (opt)"
-                        className="rounded-lg border border-[#F87171]/30 bg-[#131C2E] px-2 py-1.5 text-white tabular-nums"
+                        className={`rounded-lg border px-2 py-1.5 tabular-nums ${isDark ? "border-[#F87171]/30 bg-[#131C2E] text-white" : "border-rose-300 bg-white text-slate-900"}`}
                       />
                     </div>
                   )}
@@ -1083,7 +1206,7 @@ export default function PaperTradingHubPage() {
                     type="submit"
                     disabled={submitting || !quote || (side === "SELL" && activeHolding <= 0)}
                     className={`h-10 w-full rounded-xl font-extrabold transition disabled:opacity-45 ${
-                      side === "BUY" ? "bg-[#34D399] text-[#0B1220]" : "bg-[#F87171] text-[#0B1220]"
+                      side === "BUY" ? th.buyActive : th.sellActive
                     }`}
                   >
                     {submitting
@@ -1092,14 +1215,14 @@ export default function PaperTradingHubPage() {
                   </button>
                 </form>
 
-                <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+                <p className={`mt-3 text-[10px] leading-relaxed ${th.textSubtle}`}>
                   Educational simulation only. Never places real orders or collects broker credentials.
                 </p>
               </aside>
             </div>
           </>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

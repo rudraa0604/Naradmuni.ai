@@ -1069,6 +1069,15 @@ export default function TerminalPage() {
             ))}
           </select>
 
+          <Link
+            href="/paper"
+            title="Open full Paper Trading Hub panel"
+            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#F5B942]/50 bg-[#F5B942]/10 px-2 text-[11px] font-semibold text-[#F5B942] transition hover:bg-[#F5B942]/20 xl:h-9 xl:px-2.5"
+          >
+            <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Paper Trading Panel</span>
+          </Link>
+
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
@@ -1124,6 +1133,8 @@ export default function TerminalPage() {
               onClick={() => {
                 setBottomTab("paper");
                 setDrawerOpen(true);
+                setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
+                setPaperOpen(true);
               }}
               title="Virtual paper trading balance (education only)"
               className="inline-flex h-7 items-center gap-1 rounded-full border border-[#F5B942]/45 bg-[#F5B942]/10 px-2.5 text-[10px] font-bold text-[#F5B942] tabular-nums hover:bg-[#F5B942]/20"
@@ -1276,7 +1287,6 @@ export default function TerminalPage() {
               onOpenPaperOrder={(side) => {
                 setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
                 setPaperSide(side);
-                setPanelOpen(false);
                 setPaperOpen(true);
               }}
               loading={loading}
@@ -1315,15 +1325,17 @@ export default function TerminalPage() {
           onClose={() => setPaperOpen(false)}
         />
 
-        {/* Right Intelligence panel (resizable docked on desktop, slide-over drawer with backdrop on mobile) */}
-        {panelOpen && !paperOpen && (
+        {/* Right Intelligence panel (side-by-side next to PaperOrderPanel on 2xl+, clean swap on smaller screens — ZERO overlap!) */}
+        {panelOpen && (
           <>
-            <button
-              type="button"
-              aria-label="Close Intelligence overlay"
-              onClick={() => setPanelOpen(false)}
-              className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
-            />
+            {!paperOpen && (
+              <button
+                type="button"
+                aria-label="Close Intelligence overlay"
+                onClick={() => setPanelOpen(false)}
+                className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+              />
+            )}
             {/* Drag-to-resize handle on desktop */}
             <div
               role="separator"
@@ -1339,14 +1351,18 @@ export default function TerminalPage() {
                   // ignore
                 }
               }}
-              className="group hidden w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-slate-800/80 transition hover:bg-[#F5B942]/70 active:bg-[#F5B942] lg:flex"
+              className={`group w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-slate-800/80 transition hover:bg-[#F5B942]/70 active:bg-[#F5B942] ${
+                paperOpen ? "hidden 2xl:flex" : "hidden lg:flex"
+              }`}
             >
               <span className="h-10 w-0.5 rounded-full bg-slate-500 group-hover:bg-[#0B1220]" />
             </div>
             <aside
               aria-label="Narad Muni Intelligence"
               style={{ "--panel-w": `${panelWidth}px` } as React.CSSProperties}
-              className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[360px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:w-[var(--panel-w)] lg:shadow-none"
+              className={`fixed inset-y-0 right-0 z-40 w-[88vw] max-w-[360px] flex-col border-l border-slate-800 bg-[#0F172A] shadow-2xl lg:static lg:z-auto lg:max-w-none lg:w-[var(--panel-w)] lg:shadow-none ${
+                paperOpen ? "hidden 2xl:flex" : "flex"
+              }`}
             >
               <div className="flex h-10 shrink-0 items-center justify-between border-b border-slate-800 px-3">
                 <h2 className="flex items-center gap-2 text-xs font-bold tracking-wide text-slate-100">
@@ -1421,6 +1437,10 @@ export default function TerminalPage() {
                     } else {
                       setBottomTab(id);
                       setDrawerOpen(true);
+                      if (id === "paper") {
+                        setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
+                        setPaperOpen(true);
+                      }
                     }
                   }}
                   className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition ${
@@ -1475,6 +1495,11 @@ export default function TerminalPage() {
                   setPaperCurrency(curr);
                 }}
                 onPositionChanged={() => setPaperRefreshTick((v) => v + 1)}
+                onOpenOrderPanel={(side) => {
+                  setPaperScope(market === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
+                  setPaperSide(side);
+                  setPaperOpen(true);
+                }}
               />
             )}
             {bottomTab === "risk" && <RiskCalculatorTab />}
