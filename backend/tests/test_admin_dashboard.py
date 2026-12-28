@@ -203,3 +203,16 @@ def test_public_endpoints_never_emit_admin_buy_sell_signal_labels() -> None:
         body = r.text.lower()
         assert "buy (paper trading)" not in body
         assert "sell (paper trading)" not in body
+
+
+def test_job_runner_rolls_back_cleanly_on_error() -> None:
+    import asyncio
+    from app.services.admin.jobs import execute_adm_job
+
+    db = SessionLocal()
+    try:
+        res = asyncio.run(execute_adm_job(db, "nonexistent_test_job", trigger="test"))
+        assert res["status"] == "failed"
+        assert "Unknown admin job" in res["summary"]["error"]
+    finally:
+        db.close()

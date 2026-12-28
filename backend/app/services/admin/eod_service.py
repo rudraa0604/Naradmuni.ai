@@ -96,6 +96,7 @@ def compute_setup_levels(
 def _create_pattern_alert_if_new(
     db: Session,
     *,
+    seen_alert_keys: set[str],
     trade_date: str,
     symbol: str,
     pattern_name: str,
@@ -106,10 +107,13 @@ def _create_pattern_alert_if_new(
     stop_loss: float,
     target: float,
     close_price: float,
-) -> None:
+) -> bool:
     dedupe_key = f"pat:{trade_date}:{timeframe}:{symbol}:{pattern_name}"
+    if dedupe_key in seen_alert_keys:
+        return False
     if db.query(AdmAlert.id).filter(AdmAlert.dedupe_key == dedupe_key).first():
-        return
+        seen_alert_keys.add(dedupe_key)
+        return False
     label = "BUY setup (paper trading)" if direction == "bullish" else "SELL setup (paper trading)"
     sev = "green" if direction == "bullish" else "red"
     db.add(
@@ -135,6 +139,8 @@ def _create_pattern_alert_if_new(
             dedupe_key=dedupe_key,
         )
     )
+    seen_alert_keys.add(dedupe_key)
+    return True
 
 
 def _update_pattern_stats_from_df(
@@ -223,14 +229,18 @@ async def run_eod_scan(
     alerts_created = 0
     errors = 0
     pattern_buckets: dict[tuple[str, str], list[tuple[float | None, float | None, float | None]]] = {}
+    seen_pattern_keys: set[tuple[str, str, str, str]] = set()
+    seen_alert_keys: set[str] = set()
+    sem = asyncio.Semaphore(6)
 
     async def _fetch_one(sym: str) -> tuple[str, pd.DataFrame | None, str]:
-        try:
-            df, src = await market_data.fetch_daily_df(sym, yf_period="1y")
-            return sym, df, str(src or "existing_market_data")
-        except Exception as exc:
-            logger.debug("EOD fetch failed %s: %s", sym, exc)
-            return sym, None, "error"
+        async with sem:
+            try:
+                df, src = await market_data.fetch_daily_df(sym, yf_period="1y")
+                return sym, df, str(src or "existing_market_data")
+            except Exception as exc:
+                logger.debug("EOD fetch failed %s: %s", sym, exc)
+                return sym, None, "error"
 
     results = await asyncio.gather(*(_fetch_one(s) for s in targets))
 
@@ -326,45 +336,48 @@ async def run_eod_scan(
             for pat in recent_cs[-2:]:
                 pname = str(pat["pattern"])
                 direction = str(pat["direction"])
+                pkey = (tdate, sym, pname, "1d")
                 inval = float(pat["invalidation"]) if pat.get("invalidation") is not None else None
                 el, eh, sl, tgt, rr = compute_setup_levels(
                     direction=direction, close=close, atr=snap.atr14, invalidation=inval
                 )
-                existing_ev = (
-                    db.query(AdmPatternEvent)
-                    .filter(
-                        AdmPatternEvent.event_date == tdate,
-                        AdmPatternEvent.symbol == sym,
-                        AdmPatternEvent.pattern_name == pname,
-                        AdmPatternEvent.timeframe == "1d",
-                    )
-                    .first()
-                )
-                if existing_ev is None:
-                    db.add(
-                        AdmPatternEvent(
-                            event_date=tdate,
-                            symbol=sym,
-                            timeframe="1d",
-                            pattern_name=pname,
-                            direction=direction,
-                            status=str(pat.get("status", "confirmed")),
-                            close_price=round(close, 2),
-                            entry_low=el,
-                            entry_high=eh,
-                            stop_loss=sl,
-                            target=tgt,
-                            volume_ratio=vol_ratio,
-                            trend_context=str(pat.get("trend_context") or ""),
-                            at_level=at_level,
-                            details={"meaning": pat.get("meaning"), "rule": pat.get("rule"), "rr": rr},
+                if pkey not in seen_pattern_keys:
+                    seen_pattern_keys.add(pkey)
+                    existing_ev = (
+                        db.query(AdmPatternEvent.id)
+                        .filter(
+                            AdmPatternEvent.event_date == tdate,
+                            AdmPatternEvent.symbol == sym,
+                            AdmPatternEvent.pattern_name == pname,
+                            AdmPatternEvent.timeframe == "1d",
                         )
+                        .first()
                     )
-                    events_saved += 1
+                    if existing_ev is None:
+                        db.add(
+                            AdmPatternEvent(
+                                event_date=tdate,
+                                symbol=sym,
+                                timeframe="1d",
+                                pattern_name=pname,
+                                direction=direction,
+                                status=str(pat.get("status", "confirmed")),
+                                close_price=round(close, 2),
+                                entry_low=el,
+                                entry_high=eh,
+                                stop_loss=sl,
+                                target=tgt,
+                                volume_ratio=vol_ratio,
+                                trend_context=str(pat.get("trend_context") or ""),
+                                at_level=at_level,
+                                details={"meaning": pat.get("meaning"), "rule": pat.get("rule"), "rr": rr},
+                            )
+                        )
+                        events_saved += 1
                 if pat.get("is_major"):
-                    before = db.query(AdmAlert).count()
-                    _create_pattern_alert_if_new(
+                    if _create_pattern_alert_if_new(
                         db,
+                        seen_alert_keys=seen_alert_keys,
                         trade_date=tdate,
                         symbol=sym,
                         pattern_name=pname,
@@ -375,9 +388,7 @@ async def run_eod_scan(
                         stop_loss=sl,
                         target=tgt,
                         close_price=close,
-                    )
-                    db.flush()
-                    if db.query(AdmAlert).count() > before:
+                    ):
                         alerts_created += 1
 
             for cp in chart_pats[:1]:
@@ -385,6 +396,10 @@ async def run_eod_scan(
                 direction = str(cp.get("direction") or "neutral")
                 if direction not in ("bullish", "bearish"):
                     continue
+                pkey = (tdate, sym, pname, "1d")
+                if pkey in seen_pattern_keys:
+                    continue
+                seen_pattern_keys.add(pkey)
                 el, eh, sl, tgt, rr = compute_setup_levels(direction=direction, close=close, atr=snap.atr14)
                 exists_cp = (
                     db.query(AdmPatternEvent.id)

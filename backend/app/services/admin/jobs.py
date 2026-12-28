@@ -39,7 +39,10 @@ async def execute_adm_job(db: Session, job_name: str, *, trigger: str = "manual"
     db.add(run)
     db.commit()
     db.refresh(run)
+    run_id = run.id
 
+    status_out = "failed"
+    error_out: str | None = None
     try:
         if job_name == "adm_eod_scan":
             summary = await run_eod_scan(db, trade_date=tdate)
@@ -62,21 +65,27 @@ async def execute_adm_job(db: Session, job_name: str, *, trigger: str = "manual"
         else:
             raise ValueError(f"Unknown admin job: {job_name}")
 
-        run.status = "skipped" if summary.get("skipped") else "ok"
-        run.summary = summary
+        status_out = "skipped" if summary.get("skipped") else "ok"
     except Exception as exc:
-        run.status = "failed"
-        run.error_message = str(exc)[:400]
-        summary = {"error": str(exc)[:400]}
-    finally:
-        run.duration_ms = int((time.perf_counter() - started) * 1000)
-        run.finished_at = datetime.now(timezone.utc)
+        db.rollback()
+        status_out = "failed"
+        error_out = str(exc)[:400]
+        summary = {"error": error_out}
+
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    run_row = db.query(AdmJobRun).filter(AdmJobRun.id == run_id).first()
+    if run_row is not None:
+        run_row.status = status_out
+        run_row.error_message = error_out
+        run_row.summary = summary
+        run_row.duration_ms = duration_ms
+        run_row.finished_at = datetime.now(timezone.utc)
         db.commit()
 
     return {
-        "run_id": run.id,
+        "run_id": run_id,
         "job_name": job_name,
-        "status": run.status,
-        "duration_ms": run.duration_ms,
+        "status": status_out,
+        "duration_ms": duration_ms,
         "summary": summary,
     }
