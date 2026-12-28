@@ -140,3 +140,10 @@
 - Render free sleeps; APScheduler is disabled by default (`ENABLE_SCHEDULER=false`) so Live Market refreshes on demand when woken up.
 - Indian free data is delayed and may break.
 - Backtests can mislead; always show test period and buy-and-hold.
+
+## Admin Dashboard (owner-only, added 2026-12-28)
+- Strictly namespaced under `/api/v1/admin/*`, `backend/app/services/admin/`, `backend/app/models/admin_dashboard.py` (15 `adm_*` tables added to `RLS_TABLES`), `frontend/app/admin/dashboard/*`, `frontend/components/admin/*`, `docs/admin/*`, and `ADM_*` env vars.
+- Indian market (NSE/BSE) only inside Admin Dashboard; public website/APIs remain untouched (Bullish / Neutral / Bearish only, automated regression test guards against BUY/SELL label leaks).
+- Features built across all 12 tabs: Today, Pre-Market Briefing (with SHA-256 lock immutability + post-lock notes + **Intraday 15m live check** + **educational CE/PE Option Setup study** using official lot sizes without fake premiums), 52-Week Board, Track Record (no-look-ahead, conservative SL-before-target, vs Nifty 50, ≥30 sample honesty rule), News Intelligence (ET/Moneycontrol/BS/Mint/Google RSS + dedupe + regulatory warning exclusion), Pattern Lab (+ historical stats + instant alerts), Strategy Library (read-only reuse), Learn (EN/HI/Hinglish + LLM Explain), Paper Trading Window (reads terminal engine directly + journal/reviews/weekly summary), Watchlists & Alerts, System Health (manual job runner + data providers + LLM health), Controls (thresholds, 2FA banner toggle, audit log, CSV/JSON exports).
+- Free cron supported via `POST /api/v1/admin/cron/{job}` protected with constant-time `X-ADM-CRON-KEY` header (GitHub Actions / cron-job.org) or local APScheduler (`ENABLE_SCHEDULER=true`).
+- Docs: `docs/admin/CONFLICTS.md`, `PRD.md`, `ARCHITECTURE.md`, `RULES.md`, `CANDIDATE_RULES.md`, `EVALUATION_RULES.md`, `README.md`.

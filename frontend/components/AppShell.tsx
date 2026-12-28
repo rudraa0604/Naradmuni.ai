@@ -8,7 +8,7 @@ import { VoiceOrbLoader } from "@/components/VoiceOrbLoader";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isFullscreenTerminal = pathname === "/terminal";
-  const isFullscreenPaper = pathname === "/paper";
+  const isFullscreenPaper = pathname === "/paper" || pathname === "/admin/dashboard";
 
   if (isFullscreenTerminal) {
     return <main className="h-[100dvh] w-screen overflow-hidden bg-[#0B1220]">{children}</main>;

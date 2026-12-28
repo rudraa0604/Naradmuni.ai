@@ -234,6 +234,12 @@ export default function TerminalPage() {
           setSymbol(qSym);
           setSearchInput(qSym);
         }
+        if (sp.get("paperOpen") === "1") {
+          const pSide = sp.get("paperSide")?.toUpperCase();
+          if (pSide === "BUY" || pSide === "SELL") setPaperSide(pSide);
+          setPaperScope(qMkt === "CRYPTO" ? "CRYPTO_LIVE" : "IN_REPLAY");
+          setPaperOpen(true);
+        }
         if (window.innerWidth >= 1024) setPanelOpen(true);
       }
     }, 0);

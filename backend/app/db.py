@@ -98,6 +98,21 @@ RLS_TABLES: tuple[str, ...] = (
     "paper_positions",
     "paper_trades",
     "paper_journal_entries",
+    "adm_pick_lists",
+    "adm_picks",
+    "adm_pick_results",
+    "adm_news_items",
+    "adm_news_tags",
+    "adm_pattern_events",
+    "adm_pattern_stats",
+    "adm_eod_snapshots",
+    "adm_journal",
+    "adm_journal_reviews",
+    "adm_alerts",
+    "adm_alert_rules",
+    "adm_job_runs",
+    "adm_settings",
+    "adm_audit_log",
 )
 
 
@@ -116,7 +131,7 @@ def _enable_postgres_rls() -> None:
 
 def init_db() -> None:
     from app.core.security import hash_password
-    from app.models import ipo, llm_usage, paper, terminal, user, voiceprint, watchlist  # noqa: F401
+    from app.models import admin_dashboard, ipo, llm_usage, paper, terminal, user, voiceprint, watchlist  # noqa: F401
     from app.terminal.core.flags import seed_feature_flags
 
     Base.metadata.create_all(bind=engine)

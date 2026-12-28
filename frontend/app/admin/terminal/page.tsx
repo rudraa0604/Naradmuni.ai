@@ -284,6 +284,9 @@ export default function AdminTerminalPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/dashboard" className="inline-flex min-h-[44px] items-center rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800">
+            Owner Dashboard
+          </Link>
           <Link href="/admin/llm" className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
             LLM Monitor
           </Link>
