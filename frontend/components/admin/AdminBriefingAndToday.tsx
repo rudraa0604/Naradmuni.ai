@@ -280,8 +280,8 @@ export function BriefingTab({
   const [intradayRes, setIntradayRes] = useState<Record<string, unknown> | null>(null);
 
   if (!data) return <div className="py-12 text-center text-xs text-slate-400">Loading pre-market briefing...</div>;
-  const isLocked = Boolean(data.is_locked);
   const candidates = (data.candidates || []) as AdmPickItem[];
+  const isLocked = Boolean(data.is_locked) && candidates.length > 0;
   const gap = (data.gap_info || {}) as Record<string, Record<string, unknown>>;
   const notes = (data.post_lock_notes || []) as Array<Record<string, string>>;
   const setups = (data.close_setups || []) as Array<Record<string, unknown>>;
@@ -301,7 +301,7 @@ export function BriefingTab({
       if (!r.ok) setMsg(d?.detail || `${label} failed.`);
       else {
         if (path.includes("intraday/check")) setIntradayRes(d);
-        setMsg(`${label} completed.`);
+        setMsg(d?.reason ? String(d.reason) : `${label} completed.`);
         onReload();
       }
     } finally {

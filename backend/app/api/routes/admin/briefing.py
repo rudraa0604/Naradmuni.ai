@@ -222,10 +222,10 @@ async def get_briefing(
     gap_info = (plist.gap_info if plist and plist.gap_info else await fetch_gap_indicator())
     return {
         "trade_date": tdate,
-        "is_locked": bool(plist and plist.is_locked),
-        "locked_at": plist.locked_at.isoformat() if (plist and plist.locked_at) else None,
-        "locked_by": plist.locked_by if plist else None,
-        "list_hash": plist.list_hash if plist else None,
+        "is_locked": bool(plist and plist.is_locked and len(picks) > 0),
+        "locked_at": plist.locked_at.isoformat() if (plist and plist.locked_at and len(picks) > 0) else None,
+        "locked_by": plist.locked_by if (plist and len(picks) > 0) else None,
+        "list_hash": plist.list_hash if (plist and len(picks) > 0) else None,
         "gap_info": gap_info,
         "post_lock_notes": (plist.post_lock_notes if plist else []) or [],
         "close_setups": setups,

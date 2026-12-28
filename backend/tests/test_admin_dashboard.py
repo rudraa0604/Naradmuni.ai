@@ -196,6 +196,20 @@ def test_lock_immutability_and_post_lock_note() -> None:
         _cleanup_admin_test_rows()
 
 
+def test_empty_candidate_list_cannot_be_locked() -> None:
+    _cleanup_admin_test_rows()
+    db = SessionLocal()
+    try:
+        res = lock_daily_list(db, trade_date="2099-01-01", locked_by="cron")
+        assert res.get("skipped") is True
+        assert res.get("count") == 0
+        plist = db.query(AdmPickList).filter(AdmPickList.trade_date == "2099-01-01").first()
+        assert plist is None
+    finally:
+        db.close()
+        _cleanup_admin_test_rows()
+
+
 def test_public_endpoints_never_emit_admin_buy_sell_signal_labels() -> None:
     for path in ("/api/v1/market/status", "/api/v1/options/universe", "/api/v1/terminal/health"):
         r = client.get(path)

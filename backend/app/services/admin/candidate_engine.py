@@ -306,8 +306,15 @@ async def build_daily_candidates(db: Session, *, trade_date: str | None = None) 
     """Build (or rebuild if unlocked) today's ranked candidate list."""
     tdate = trade_date or ist_today_str()
     plist = db.query(AdmPickList).filter(AdmPickList.trade_date == tdate).first()
+    existing_pick_count = db.query(AdmPick.id).filter(AdmPick.trade_date == tdate).count()
     if plist and plist.is_locked:
-        raise ListLockedError(f"List for {tdate} is already locked and immutable.")
+        if existing_pick_count > 0:
+            raise ListLockedError(f"List for {tdate} is already locked and immutable.")
+        # Auto-heal a bogus lock created when 0 candidates existed so real setups can build.
+        plist.is_locked = False
+        plist.locked_at = None
+        plist.locked_by = None
+        plist.list_hash = None
 
     settings_map = get_adm_settings(db)
     latest_eod = db.query(AdmEodSnapshot.trade_date).order_by(AdmEodSnapshot.trade_date.desc()).first()
@@ -405,10 +412,16 @@ def lock_daily_list(db: Session, *, trade_date: str | None = None, locked_by: st
     """Lock today's candidate list with SHA-256 hash. Immutable afterwards."""
     tdate = trade_date or ist_today_str()
     plist = db.query(AdmPickList).filter(AdmPickList.trade_date == tdate).first()
-    if plist and plist.is_locked:
-        return {"trade_date": tdate, "already_locked": True, "list_hash": plist.list_hash, "locked_at": plist.locked_at.isoformat() if plist.locked_at else None}
-
     picks = db.query(AdmPick).filter(AdmPick.trade_date == tdate).order_by(AdmPick.score.desc()).all()
+    if plist and plist.is_locked and len(picks) > 0:
+        return {"trade_date": tdate, "already_locked": True, "list_hash": plist.list_hash, "locked_at": plist.locked_at.isoformat() if plist.locked_at else None}
+    if len(picks) == 0:
+        return {
+            "trade_date": tdate,
+            "skipped": True,
+            "count": 0,
+            "reason": "Cannot lock an empty list (0 candidates). Run Build Now / adm_candidates_build first.",
+        }
     if plist is None:
         plist = AdmPickList(trade_date=tdate, is_locked=False, post_lock_notes=[])
         db.add(plist)
