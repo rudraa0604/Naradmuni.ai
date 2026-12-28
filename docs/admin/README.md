@@ -16,12 +16,21 @@ Owner-only, educational, paper-trading command center for the **Indian market (N
 6. **15:45**: `adm_eod_scan` pulls daily data, refreshes the 52-Week Board, scans patterns, updates Pattern Lab stats.
 7. **16:30**: `adm_evaluate_picks` grades locked picks across 1D / 3D / 5D horizons vs Nifty 50 (no look-ahead).
 
-## Free Scheduling Options (Render Free Sleeps)
-- **Option A (Recommended on Render Free):** Use **GitHub Actions** or **cron-job.org** to send:
-  `POST https://<your-backend>/api/v1/admin/cron/<job_id>`
-  with header `X-ADM-CRON-KEY: <ADM_CRON_SECRET>`
-- **Option B (Local):** Set `ENABLE_SCHEDULER=true` in `backend/.env` — APScheduler registers all `adm_*` jobs in IST automatically.
-- **Option C (Manual):** Open **System Health** tab and click **Run job now**.
+## Free Scheduling — GitHub Actions (Active Workflow)
+Workflow file: `.github/workflows/adm-scheduler.yml`
+
+### 3-Step One-Time Setup
+1. Generate a long random secret (e.g. `openssl rand -hex 32` or PowerShell `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')`).
+2. Add **`ADM_CRON_SECRET`** to your **Render Backend Environment Variables** and redeploy backend.
+3. In **GitHub → Repo → Settings → Secrets and variables → Actions → New repository secret**, add:
+   - `ADM_BACKEND_URL` = `https://<your-render-backend>.onrender.com` (no trailing slash)
+   - `ADM_CRON_SECRET` = exact same secret you set on Render
+
+The workflow wakes Render via `GET /api/v1/health` before firing `POST /api/v1/admin/cron/<job_id>` with constant-time `X-ADM-CRON-KEY` verification. You can also trigger any job manually from the **GitHub Actions** tab (`workflow_dispatch`) or **System Health → Run job now**.
+
+### Backup Options
+- **cron-job.org**: Call `POST https://<your-backend>/api/v1/admin/cron/<job_id>` with header `X-ADM-CRON-KEY`.
+- **Local APScheduler**: Set `ENABLE_SCHEDULER=true` in `backend/.env`.
 
 ## Environment Variables (`ADM_*`)
 | Variable | Default | Purpose |
