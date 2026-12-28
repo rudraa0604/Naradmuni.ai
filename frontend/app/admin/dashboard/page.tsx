@@ -154,7 +154,27 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const mfaConfirmed = Boolean(todayData?.mfa_confirmed);
+  const mfaConfirmed = Boolean(
+    (controlsData?.settings as Record<string, unknown> | undefined)?.mfa_confirmed ??
+      todayData?.mfa_confirmed
+  );
+
+  const dismissMfaBanner = async () => {
+    const r = await fetch(`${API_BASE}/admin/controls/settings`, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ updates: { mfa_confirmed: true } }),
+    });
+    if (r.ok) {
+      setTodayData((prev) => (prev ? { ...prev, mfa_confirmed: true } : { mfa_confirmed: true }));
+      setControlsData((prev) => {
+        if (!prev) return prev;
+        const s = (prev.settings || {}) as Record<string, unknown>;
+        return { ...prev, settings: { ...s, mfa_confirmed: true } };
+      });
+    }
+  };
 
   return (
     <div className="flex min-h-[100dvh] w-full bg-[#0B1220] text-slate-100">
@@ -230,7 +250,20 @@ export default function AdminDashboardPage() {
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 Enable 2FA / MFA on your hosting &amp; database accounts (Supabase, Render, Vercel, GitHub) for owner security.
               </span>
-              <button type="button" onClick={() => setTab("controls")} className="underline font-bold">Manage in Controls</button>
+              <div className="flex items-center gap-3">
+                {tab !== "controls" && (
+                  <button type="button" onClick={() => setTab("controls")} className="underline font-bold">
+                    Manage in Controls
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void dismissMfaBanner()}
+                  className="rounded-md border border-amber-400/50 bg-[#0F172A]/70 px-2.5 py-1 text-[11px] font-bold text-[#F5B942] hover:bg-[#F5B942] hover:text-[#0B1220]"
+                >
+                  Done, Hide
+                </button>
+              </div>
             </div>
           )}
 
@@ -271,7 +304,15 @@ export default function AdminDashboardPage() {
               {tab === "paper" && <PaperWindowTab data={paperData} onReload={() => void loadTab("paper")} />}
               {tab === "alerts" && <AlertsTab data={alertsData} onReload={() => void loadTab("alerts")} />}
               {tab === "health" && <HealthTab data={healthData} onReload={() => void loadTab("health")} />}
-              {tab === "controls" && <ControlsTab data={controlsData} onReload={() => void loadTab("controls")} />}
+              {tab === "controls" && (
+                <ControlsTab
+                  data={controlsData}
+                  onReload={() => {
+                    void loadTab("controls");
+                    void loadTab("today");
+                  }}
+                />
+              )}
             </>
           )}
         </main>
