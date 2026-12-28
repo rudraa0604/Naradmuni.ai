@@ -468,30 +468,46 @@ export function BriefingTab({
       {/* Yesterday's Close Pattern Setups */}
       {setups.length > 0 && (
         <section className="rounded-xl border border-slate-800 bg-[#0F172A] p-3">
-          <h3 className="mb-2 text-xs font-extrabold text-white">Latest Close Candlestick &amp; Chart Setups ({setups.length})</h3>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
+            <h3 className="text-xs font-extrabold text-white">Latest Close Candlestick &amp; Chart Setups ({setups.length})</h3>
+            <p className="text-[10px] text-slate-400">
+              Bullish (Call/Long): SL niche, Target upar · Bearish (Put/Short): <strong className="text-slate-300">Spot SL upar, Spot Target niche</strong> (PE premium par SL hamesha buy premium se niche hota hai).
+            </p>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs tabular-nums">
+            <table className="w-full min-w-[700px] text-left text-xs tabular-nums">
               <thead>
                 <tr className="border-b border-slate-800 text-[10.5px] text-slate-400">
                   <th className="py-1.5 pr-2">Symbol</th>
                   <th className="py-1.5 pr-2">Pattern</th>
-                  <th className="py-1.5 pr-2">Bias</th>
-                  <th className="py-1.5 pr-2">Close</th>
-                  <th className="py-1.5 pr-2">SL / Target</th>
+                  <th className="py-1.5 pr-2">Bias (Side)</th>
+                  <th className="py-1.5 pr-2">Spot Close</th>
+                  <th className="py-1.5 pr-2">Spot Stop-Loss</th>
+                  <th className="py-1.5 pr-2">Spot Target</th>
                   <th className="py-1.5">Context</th>
                 </tr>
               </thead>
               <tbody>
-                {setups.map((s, i) => (
-                  <tr key={i} className="border-b border-slate-800/60">
-                    <td className="py-1.5 pr-2 font-bold text-white">{String(s.symbol)}</td>
-                    <td className="py-1.5 pr-2">{String(s.pattern_name)}</td>
-                    <td className={`py-1.5 pr-2 font-bold ${s.direction === "bullish" ? "text-[#34D399]" : "text-[#F87171]"}`}>{String(s.direction)}</td>
-                    <td className="py-1.5 pr-2">{fmtInr(Number(s.close_price))}</td>
-                    <td className="py-1.5 pr-2">{fmtInr(Number(s.stop_loss))} / {fmtInr(Number(s.target))}</td>
-                    <td className="py-1.5 text-[10.5px] text-slate-400">{String(s.at_level || s.trend_context || "—")}</td>
-                  </tr>
-                ))}
+                {setups.map((s, i) => {
+                  const isBull = s.direction === "bullish";
+                  return (
+                    <tr key={i} className="border-b border-slate-800/60">
+                      <td className="py-1.5 pr-2 font-bold text-white">{String(s.symbol)}</td>
+                      <td className="py-1.5 pr-2">{String(s.pattern_name)}</td>
+                      <td className={`py-1.5 pr-2 font-bold ${isBull ? "text-[#34D399]" : "text-[#F87171]"}`}>
+                        {isBull ? "▲ bullish (Call/Long)" : "▼ bearish (Put/Short)"}
+                      </td>
+                      <td className="py-1.5 pr-2 text-slate-200">{fmtInr(Number(s.close_price))}</td>
+                      <td className="py-1.5 pr-2 font-semibold text-[#F87171]">
+                        SL {fmtInr(Number(s.stop_loss))} {isBull ? "↓" : "↑"}
+                      </td>
+                      <td className="py-1.5 pr-2 font-semibold text-[#34D399]">
+                        Tgt {fmtInr(Number(s.target))} {isBull ? "↑" : "↓"}
+                      </td>
+                      <td className="py-1.5 text-[10.5px] text-slate-400">{String(s.at_level || s.trend_context || "—")}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
