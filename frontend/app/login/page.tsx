@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff, KeyRound, LogOut, Settings, Trash2 } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LayoutDashboard, LogOut, Settings, Shield, Trash2, Wallet } from "lucide-react";
 
 import {
   changePassword,
@@ -18,9 +18,26 @@ import { loginSchema, type LoginFormValues } from "@/lib/schemas";
 import type { UserProfile } from "@/lib/types";
 import { NaradLoader } from "@/components/NaradLoader";
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/$/, "");
+
+async function checkIsAdmin(): Promise<boolean> {
+  try {
+    const r = await fetch(`${API_BASE}/terminal/flags`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!r.ok) return false;
+    const d = await r.json();
+    return d?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [checking, setChecking] = useState(true);
   const [showPw, setShowPw] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -39,8 +56,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     getMe()
-      .then(setUser)
-      .catch(() => setUser(null))
+      .then(async (profile) => {
+        setUser(profile);
+        setIsAdmin(await checkIsAdmin());
+      })
+      .catch(() => {
+        setUser(null);
+        setIsAdmin(false);
+      })
       .finally(() => setChecking(false));
   }, []);
 
@@ -48,8 +71,13 @@ export default function LoginPage() {
     setServerError(null);
     try {
       const profile = await loginAccount(values);
+      const admin = await checkIsAdmin();
       setUser(profile);
+      setIsAdmin(admin);
       router.refresh();
+      if (admin) {
+        router.push("/admin/dashboard");
+      }
     } catch (err) {
       setServerError(
         err instanceof Error ? err.message : "Invalid email or password."
@@ -60,12 +88,14 @@ export default function LoginPage() {
   const handleLogout = async () => {
     await logoutAccount();
     setUser(null);
+    setIsAdmin(false);
   };
 
   const handleDeleteAccount = async () => {
     if (!confirm("Delete your account and saved data permanently?")) return;
     await deleteAccount();
     setUser(null);
+    setIsAdmin(false);
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -95,24 +125,60 @@ export default function LoginPage() {
         <section className="rounded-2xl border border-[#DCE5EF] bg-white/85 backdrop-blur-md shadow-sm p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-[#0F172A]">Owner / Account Dashboard</h1>
+              <h1 className="text-2xl font-bold text-[#0F172A]">
+                {isAdmin ? "Owner Admin Account" : "Your Account"}
+              </h1>
               <p className="mt-1 text-sm text-[#475569]">
                 Signed in as <strong className="text-[#0F172A]">{user.email}</strong>
+                {isAdmin && (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                    Admin
+                  </span>
+                )}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {isAdmin && (
+                <>
+                  <Link
+                    href="/admin/dashboard"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#047857] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#065F46]"
+                  >
+                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    Open Admin Dashboard
+                  </Link>
+                  <Link
+                    href="/admin/terminal"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-4 text-sm font-medium text-[#0F172A] hover:bg-[#ECFDF5]"
+                  >
+                    <Shield className="h-4 w-4 text-[#047857]" aria-hidden="true" />
+                    Terminal Admin
+                  </Link>
+                  <Link
+                    href="/admin/llm"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-4 text-sm font-medium text-[#0369A1]"
+                  >
+                    <Settings className="h-4 w-4" aria-hidden="true" />
+                    LLM Monitor
+                  </Link>
+                </>
+              )}
               <Link
-                href="/watchlist"
-                className="inline-flex h-11 items-center rounded-xl bg-[#047857] px-4 text-sm font-semibold text-white hover:bg-[#065F46]"
+                href="/paper"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-4 text-sm font-medium text-[#0F172A] hover:bg-[#ECFDF5]"
               >
-                Watchlist
+                <Wallet className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                Paper Trading
               </Link>
               <Link
-                href="/admin/llm"
-                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] px-4 text-sm font-medium text-[#0369A1]"
+                href="/watchlist"
+                className={`inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold ${
+                  isAdmin
+                    ? "border border-[#DCE5EF] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#ECFDF5]"
+                    : "bg-[#047857] text-white hover:bg-[#065F46]"
+                }`}
               >
-                <Settings className="h-4 w-4" aria-hidden="true" />
-                LLM Monitor
+                Watchlist
               </Link>
             </div>
           </div>
